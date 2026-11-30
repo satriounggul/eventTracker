@@ -1,7 +1,13 @@
 package eventtracker.gui;
 
+import eventtracker.exception.DataNotFoundException;
+import eventtracker.exception.InvalidDataException;
+import eventtracker.io.TextUtil;
+import eventtracker.model.DivisionHead;
+import eventtracker.model.Event;
+import eventtracker.model.Meeting;
+import eventtracker.model.Member;
 import java.awt.BorderLayout;
-import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -11,8 +17,6 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
-import javax.swing.JComponent;
-import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -24,50 +28,56 @@ import javax.swing.ListSelectionModel;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
 import javax.swing.table.DefaultTableModel;
-import eventtracker.exception.DataNotFoundException;
-import eventtracker.exception.InvalidDataException;
-import eventtracker.io.TextUtil;
-import eventtracker.model.DivisionHead;
-import eventtracker.model.Event;
-import eventtracker.model.Meeting;
-import eventtracker.model.Member;
 
+// Panel untuk mencatat, melihat detail, dan menghapus notulensi rapat event.
 public class MeetingPanel extends RefreshablePanel {
+    private static final String DEFAULT_DIVISION_ITEM = "Semua";
+    private static final int FORM_LABEL_WIDTH = 150;
+    private static final String[] MEETING_COLUMNS = new String[] {
+        "No", "Tanggal", "Divisi", "Cuplikan Isi"
+    };
+    private static final int[] MEETING_COLUMN_WIDTHS = new int[] {
+        40, 100, 120, 450
+    };
+
     private JTable meetingTable;
-    private DefaultTableModel tableModel;
+    private DefaultTableModel meetingTableModel;
 
-    private JTextField dateField;
-    private JComboBox<String> divisionCombo;
-    private JTextArea contentArea;
-    private JTextArea decisionArea;
+    private JTextField dateTextField;
+    private JComboBox<String> divisionComboBox;
+    private JTextArea contentTextArea;
+    private JTextArea decisionTextArea;
 
-    private JButton addButton;
-    private JButton deleteButton;
-    private JButton clearButton;
+    private JButton clearFormButton;
+    private JButton addMeetingButton;
+    private JButton deleteMeetingButton;
 
+    // Constructor inisialisasi panel notulensi rapat.
     public MeetingPanel(MainFrame frame) {
         super(frame);
         initComponents();
     }
 
+    // Method menyusun tata letak vertikal antara tabel notulensi dan form input.
     private void initComponents() {
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-        // 1. Tabel Notulensi Rapat
-        String[] columns = new String[] { "No", "Tanggal", "Divisi", "Cuplikan Isi" };
-        tableModel = new DefaultTableModel(columns, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        meetingTable = new JTable(tableModel);
+        JSplitPane splitPane = new JSplitPane(
+                JSplitPane.VERTICAL_SPLIT,
+                createMeetingTableSection(),
+                createMeetingFormSection());
+        splitPane.setResizeWeight(0.55);
+
+        add(splitPane, BorderLayout.CENTER);
+    }
+
+    // Method membangun bagian tabel daftar notulensi rapat.
+    private JScrollPane createMeetingTableSection() {
+        meetingTableModel = createReadOnlyTableModel(MEETING_COLUMNS);
+        meetingTable = new JTable(meetingTableModel);
         meetingTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        meetingTable.getColumnModel().getColumn(0).setPreferredWidth(40);
-        meetingTable.getColumnModel().getColumn(1).setPreferredWidth(100);
-        meetingTable.getColumnModel().getColumn(2).setPreferredWidth(120);
-        meetingTable.getColumnModel().getColumn(3).setPreferredWidth(450);
+        configureTableColumnWidths(meetingTable, MEETING_COLUMN_WIDTHS);
 
         meetingTable.getSelectionModel().addListSelectionListener(new ListSelectionListener() {
             @Override
@@ -76,43 +86,51 @@ public class MeetingPanel extends RefreshablePanel {
             }
         });
 
-        JScrollPane tableScroll = new JScrollPane(meetingTable);
-        tableScroll.setBorder(BorderFactory.createTitledBorder("Daftar Notulensi Rapat"));
+        JScrollPane tableScrollPane = new JScrollPane(meetingTable);
+        tableScrollPane.setBorder(BorderFactory.createTitledBorder("Daftar Notulensi Rapat"));
+        return tableScrollPane;
+    }
 
-        // 2. Form Rapat di Bawah (BoxLayout + BorderLayout)
+    // Method membangun bagian form detail dan tambah notulensi rapat.
+    private JPanel createMeetingFormSection() {
         JPanel formPanel = new JPanel();
         formPanel.setLayout(new BoxLayout(formPanel, BoxLayout.Y_AXIS));
         formPanel.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createTitledBorder("Detail / Tambah Notulensi"),
                 BorderFactory.createEmptyBorder(6, 8, 6, 8)));
 
-        dateField = new JTextField(TextUtil.formatDate(LocalDate.now()), 15);
-        divisionCombo = new JComboBox<>(new String[] { "Semua" });
+        dateTextField = new JTextField(TextUtil.formatDate(LocalDate.now()), 15);
+        divisionComboBox = new JComboBox<>(new String[] { DEFAULT_DIVISION_ITEM });
 
-        contentArea = new JTextArea(3, 30);
-        contentArea.setLineWrap(true);
-        contentArea.setWrapStyleWord(true);
+        contentTextArea = new JTextArea(3, 30);
+        contentTextArea.setLineWrap(true);
+        contentTextArea.setWrapStyleWord(true);
 
-        decisionArea = new JTextArea(2, 30);
-        decisionArea.setLineWrap(true);
-        decisionArea.setWrapStyleWord(true);
+        decisionTextArea = new JTextArea(2, 30);
+        decisionTextArea.setLineWrap(true);
+        decisionTextArea.setWrapStyleWord(true);
 
-        formPanel.add(createRow("Tanggal (dd-MM-yyyy):", dateField));
+        formPanel.add(createFormRow("Tanggal (dd-MM-yyyy):", dateTextField, FORM_LABEL_WIDTH));
         formPanel.add(Box.createVerticalStrut(6));
-        formPanel.add(createRow("Divisi:", divisionCombo));
+        formPanel.add(createFormRow("Divisi:", divisionComboBox, FORM_LABEL_WIDTH));
         formPanel.add(Box.createVerticalStrut(6));
-        formPanel.add(createRow("Isi Rapat:", new JScrollPane(contentArea)));
+        formPanel.add(createFormRow("Isi Rapat:", new JScrollPane(contentTextArea), FORM_LABEL_WIDTH));
         formPanel.add(Box.createVerticalStrut(6));
-        formPanel.add(createRow("Keputusan:", new JScrollPane(decisionArea)));
+        formPanel.add(createFormRow("Keputusan:", new JScrollPane(decisionTextArea), FORM_LABEL_WIDTH));
         formPanel.add(Box.createVerticalStrut(6));
+        formPanel.add(createMeetingButtonPanel());
 
-        // Tombol Aksi Form
+        return formPanel;
+    }
+
+    // Method membangun panel tombol aksi form notulensi.
+    private JPanel createMeetingButtonPanel() {
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
-        clearButton = new JButton("Form Baru");
-        addButton = new JButton("Tambah Notulensi");
-        deleteButton = new JButton("Hapus Notulensi");
+        clearFormButton = new JButton("Form Baru");
+        addMeetingButton = new JButton("Tambah Notulensi");
+        deleteMeetingButton = new JButton("Hapus Notulensi");
 
-        clearButton.addActionListener(new ActionListener() {
+        clearFormButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 clearForm();
@@ -120,177 +138,150 @@ public class MeetingPanel extends RefreshablePanel {
             }
         });
 
-        addButton.addActionListener(new ActionListener() {
+        addMeetingButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 onAddMeeting();
             }
         });
 
-        deleteButton.addActionListener(new ActionListener() {
+        deleteMeetingButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 onDeleteMeeting();
             }
         });
 
-        buttonPanel.add(clearButton);
-        buttonPanel.add(addButton);
-        buttonPanel.add(deleteButton);
-        formPanel.add(buttonPanel);
-
-        // Gabungkan tabel dan form
-        JSplitPane splitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tableScroll, formPanel);
-        splitPane.setResizeWeight(0.55);
-
-        add(splitPane, BorderLayout.CENTER);
+        buttonPanel.add(clearFormButton);
+        buttonPanel.add(addMeetingButton);
+        buttonPanel.add(deleteMeetingButton);
+        return buttonPanel;
     }
 
-    private JPanel createRow(String labelText, JComponent field) {
-        JPanel row = new JPanel(new BorderLayout(8, 0));
-        JLabel label = new JLabel(labelText);
-        label.setPreferredSize(new Dimension(150, 24));
-        row.add(label, BorderLayout.WEST);
-        row.add(field, BorderLayout.CENTER);
-        return row;
-    }
-
+    // Method mengosongkan tampilan saat belum ada event aktif.
     @Override
-    public void refresh() {
-        Event event = frame.getEvent();
-
-        // Perbarui daftar divisi di form dropdown
-        String currentSelection = (String) divisionCombo.getSelectedItem();
-        divisionCombo.removeAllItems();
-        divisionCombo.addItem("Semua");
-        if (event != null) {
-            for (int i = 0; i < event.getDivisionCount(); i++) {
-                divisionCombo.addItem(event.getDivision(i).getName());
-            }
-        }
-        if (currentSelection != null) {
-            divisionCombo.setSelectedItem(currentSelection);
-            if (divisionCombo.getSelectedIndex() < 0) {
-                divisionCombo.setSelectedIndex(0);
-            }
-        }
-
-        // Isi ulang tabel
-        tableModel.setRowCount(0);
-        if (event != null) {
-            for (int i = 0; i < event.getMeetingCount(); i++) {
-                Meeting m = event.getMeeting(i);
-                String snippet = m.getContent();
-                if (snippet.length() > 60) {
-                    snippet = snippet.substring(0, 57) + "...";
-                }
-                Object[] row = new Object[] {
-                    (i + 1),
-                    TextUtil.formatDate(m.getDate()),
-                    m.getDivisionName(),
-                    snippet
-                };
-                tableModel.addRow(row);
-            }
-        }
-
-        updateActionButtons();
+    protected void resetDisplay() {
+        populateDivisionComboBox(divisionComboBox, DEFAULT_DIVISION_ITEM, null);
+        meetingTableModel.setRowCount(0);
     }
 
+    // Method memperbarui dropdown divisi dan tabel notulensi dari event aktif.
+    @Override
+    protected void refreshContent(Event event) {
+        populateDivisionComboBox(divisionComboBox, DEFAULT_DIVISION_ITEM, event);
+        refreshMeetingTable(event);
+    }
+
+    // Method mengisi ulang baris tabel notulensi rapat.
+    private void refreshMeetingTable(Event event) {
+        meetingTableModel.setRowCount(0);
+        for (int i = 0; i < event.getMeetingCount(); i++) {
+            Meeting meeting = event.getMeeting(i);
+            Object[] row = new Object[] {
+                (i + 1),
+                TextUtil.formatDate(meeting.getDate()),
+                meeting.getDivisionName(),
+                formatContentSnippet(meeting.getContent())
+            };
+            meetingTableModel.addRow(row);
+        }
+    }
+
+    // Method memotong cuplikan isi rapat agar tetap ringkas di dalam tabel.
+    private String formatContentSnippet(String content) {
+        if (content.length() > 60) {
+            return content.substring(0, 57) + "...";
+        }
+        return content;
+    }
+
+    // Method menampilkan detail notulensi ke form saat baris tabel dipilih.
     private void onTableRowSelected() {
         int selectedRow = meetingTable.getSelectedRow();
         Event event = frame.getEvent();
         if (event != null && selectedRow >= 0 && selectedRow < event.getMeetingCount()) {
-            Meeting m = event.getMeeting(selectedRow);
-            dateField.setText(TextUtil.formatDate(m.getDate()));
-            divisionCombo.setSelectedItem(m.getDivisionName());
-            contentArea.setText(m.getContent());
-            decisionArea.setText(m.getDecision());
+            Meeting meeting = event.getMeeting(selectedRow);
+            dateTextField.setText(TextUtil.formatDate(meeting.getDate()));
+            divisionComboBox.setSelectedItem(meeting.getDivisionName());
+            contentTextArea.setText(meeting.getContent());
+            decisionTextArea.setText(meeting.getDecision());
         }
-        updateActionButtons();
+        updateButtonStates();
     }
 
+    // Method mereset isian form notulensi ke kondisi awal.
     private void clearForm() {
-        dateField.setText(TextUtil.formatDate(LocalDate.now()));
-        divisionCombo.setSelectedIndex(0);
-        contentArea.setText("");
-        decisionArea.setText("");
-        updateActionButtons();
+        dateTextField.setText(TextUtil.formatDate(LocalDate.now()));
+        if (divisionComboBox.getItemCount() > 0) {
+            divisionComboBox.setSelectedIndex(0);
+        }
+        contentTextArea.setText("");
+        decisionTextArea.setText("");
+        updateButtonStates();
     }
 
-    private void updateActionButtons() {
+    // Method memperbarui status aktif/nonaktif tombol sesuai hak akses pengguna.
+    @Override
+    protected void updateButtonStates() {
         Member user = frame.getCurrentUser();
         Event event = frame.getEvent();
 
         if (event == null) {
-            addButton.setEnabled(false);
-            deleteButton.setEnabled(false);
+            addMeetingButton.setEnabled(false);
+            deleteMeetingButton.setEnabled(false);
             return;
         }
 
-        // Pengguna tanpa login / koordinator bisa tambah
-        if (user == null || user.canManageEvent()) {
-            addButton.setEnabled(true);
-        } else if (user instanceof DivisionHead) {
-            addButton.setEnabled(true);
-        } else {
-            // Staff
-            addButton.setEnabled(false);
-        }
+        // Tamu, koordinator, dan ketua divisi boleh menambahkan notulensi.
+        boolean canAdd = (user == null || user.canManageEvent() || user instanceof DivisionHead);
+        addMeetingButton.setEnabled(canAdd);
 
         int selectedRow = meetingTable.getSelectedRow();
-        if (selectedRow < 0) {
-            deleteButton.setEnabled(false);
+        if (selectedRow < 0 || selectedRow >= event.getMeetingCount()) {
+            deleteMeetingButton.setEnabled(false);
         } else {
-            Meeting m = event.getMeeting(selectedRow);
-            if (user == null || user.canManageEvent()) {
-                deleteButton.setEnabled(true);
-            } else if (m.getDivisionName().equalsIgnoreCase(user.getDivisionName())) {
-                deleteButton.setEnabled(true);
-            } else {
-                deleteButton.setEnabled(false);
-            }
+            Meeting selectedMeeting = event.getMeeting(selectedRow);
+            boolean canDelete = (user == null || user.canManageEvent()
+                    || selectedMeeting.getDivisionName().equalsIgnoreCase(user.getDivisionName()));
+            deleteMeetingButton.setEnabled(canDelete);
         }
     }
 
+    // Method menangani aksi penambahan notulensi rapat baru.
     private void onAddMeeting() {
         Event event = frame.getEvent();
         if (event == null) {
             return;
         }
 
-        String divName = (String) divisionCombo.getSelectedItem();
-        if (divName == null) {
-            divName = "Semua";
+        String divisionName = (String) divisionComboBox.getSelectedItem();
+        if (divisionName == null) {
+            divisionName = DEFAULT_DIVISION_ITEM;
         }
 
         Member user = frame.getCurrentUser();
-        if (user != null && !user.canManageEvent()) {
-            if (!divName.equalsIgnoreCase(user.getDivisionName())) {
-                frame.showError("Anda hanya dapat menambahkan notulensi untuk divisi Anda (" + user.getDivisionName() + ").");
-                return;
-            }
+        if (user != null && !user.canManageEvent() && !divisionName.equalsIgnoreCase(user.getDivisionName())) {
+            frame.showError("Anda hanya dapat menambahkan notulensi untuk divisi Anda (" + user.getDivisionName() + ").");
+            return;
         }
 
-        String dateStr = dateField.getText().trim();
-        LocalDate mDate;
+        LocalDate meetingDate;
         try {
-            mDate = TextUtil.parseDate(dateStr);
+            meetingDate = TextUtil.parseDate(dateTextField.getText().trim());
         } catch (InvalidDataException ex) {
             frame.showError(ex.getMessage());
             return;
         }
 
-        String content = contentArea.getText().trim();
+        String content = contentTextArea.getText().trim();
         if (content.isEmpty()) {
             frame.showError("Isi notulensi rapat tidak boleh kosong.");
             return;
         }
 
-        String decision = decisionArea.getText().trim();
-
+        String decision = decisionTextArea.getText().trim();
         try {
-            Meeting meeting = new Meeting(mDate, divName, content, decision);
+            Meeting meeting = new Meeting(meetingDate, divisionName, content, decision);
             event.addMeeting(meeting);
             clearForm();
             frame.dataChanged();
@@ -299,36 +290,36 @@ public class MeetingPanel extends RefreshablePanel {
         }
     }
 
+    // Method menangani aksi penghapusan notulensi rapat terpilih.
     private void onDeleteMeeting() {
         Event event = frame.getEvent();
         if (event == null) {
             return;
         }
 
-        int row = meetingTable.getSelectedRow();
-        if (row < 0) {
+        int selectedRow = meetingTable.getSelectedRow();
+        if (selectedRow < 0) {
             frame.showError("Pilih baris dulu.");
             return;
         }
 
-        Meeting m = event.getMeeting(row);
+        Meeting meeting = event.getMeeting(selectedRow);
         Member user = frame.getCurrentUser();
-        if (user != null && !user.canManageEvent()) {
-            if (!m.getDivisionName().equalsIgnoreCase(user.getDivisionName())) {
-                frame.showError("Anda tidak memiliki hak akses untuk menghapus notulensi divisi ini.");
-                return;
-            }
+        if (user != null && !user.canManageEvent()
+                && !meeting.getDivisionName().equalsIgnoreCase(user.getDivisionName())) {
+            frame.showError("Anda tidak memiliki hak akses untuk menghapus notulensi divisi ini.");
+            return;
         }
 
         int choice = JOptionPane.showConfirmDialog(frame,
-                "Apakah Anda yakin ingin menghapus notulensi rapat tanggal " + TextUtil.formatDate(m.getDate()) + "?",
+                "Apakah Anda yakin ingin menghapus notulensi rapat tanggal " + TextUtil.formatDate(meeting.getDate()) + "?",
                 "Konfirmasi Hapus Notulensi",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.QUESTION_MESSAGE);
 
         if (choice == JOptionPane.YES_OPTION) {
             try {
-                event.removeMeeting(m);
+                event.removeMeeting(meeting);
                 clearForm();
                 frame.dataChanged();
             } catch (DataNotFoundException ex) {

@@ -20,28 +20,48 @@ import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableModel;
 
+// Panel Dashboard untuk menampilkan ringkasan progres event, progres divisi, dan daftar tugas penting.
 public class DashboardPanel extends RefreshablePanel {
+    private static final String[] TASK_TABLE_COLUMNS = new String[] {
+        "Judul Tugas", "Divisi", "PIC", "Deadline"
+    };
+
     private JProgressBar totalProgressBar;
     private JLabel totalSummaryLabel;
     private JPanel divisionListPanel;
-    private JTable lateTable;
-    private DefaultTableModel lateTableModel;
-    private JTable upcomingTable;
-    private DefaultTableModel upcomingTableModel;
+    private JTable lateTasksTable;
+    private DefaultTableModel lateTasksTableModel;
+    private JTable upcomingTasksTable;
+    private DefaultTableModel upcomingTasksTableModel;
 
+    // Constructor inisialisasi panel dashboard.
     public DashboardPanel(MainFrame frame) {
         super(frame);
         initComponents();
     }
 
+    // Method menyusun tata letak utama panel dashboard.
     private void initComponents() {
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-        // Panel Atas: Progres Keseluruhan Event
-        JPanel topPanel = new JPanel();
-        topPanel.setLayout(new BoxLayout(topPanel, BoxLayout.Y_AXIS));
-        topPanel.setBorder(BorderFactory.createCompoundBorder(
+        add(createProgressSection(), BorderLayout.NORTH);
+        add(createTaskTablesSplitPane(), BorderLayout.CENTER);
+    }
+
+    // Method membangun bagian atas yang berisi progres keseluruhan dan daftar progres divisi.
+    private JPanel createProgressSection() {
+        JPanel progressSection = new JPanel(new BorderLayout(5, 5));
+        progressSection.add(createSummaryPanel(), BorderLayout.NORTH);
+        progressSection.add(createDivisionListScrollPane(), BorderLayout.CENTER);
+        return progressSection;
+    }
+
+    // Method membangun panel progres keseluruhan event.
+    private JPanel createSummaryPanel() {
+        JPanel summaryPanel = new JPanel();
+        summaryPanel.setLayout(new BoxLayout(summaryPanel, BoxLayout.Y_AXIS));
+        summaryPanel.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createTitledBorder("Progres Keseluruhan Event"),
                 BorderFactory.createEmptyBorder(8, 10, 10, 10)));
 
@@ -53,69 +73,67 @@ public class DashboardPanel extends RefreshablePanel {
         totalSummaryLabel = new JLabel("0 dari 0 tugas selesai (0%)");
         totalSummaryLabel.setFont(new Font("SansSerif", Font.PLAIN, 13));
 
-        topPanel.add(totalProgressBar);
-        topPanel.add(Box.createVerticalStrut(6));
-        topPanel.add(totalSummaryLabel);
+        summaryPanel.add(totalProgressBar);
+        summaryPanel.add(Box.createVerticalStrut(6));
+        summaryPanel.add(totalSummaryLabel);
+        return summaryPanel;
+    }
 
-        // Panel Tengah: Progres per Divisi (Scrollable)
+    // Method membangun area gulir untuk daftar progres per divisi.
+    private JScrollPane createDivisionListScrollPane() {
         divisionListPanel = new JPanel();
         divisionListPanel.setLayout(new BoxLayout(divisionListPanel, BoxLayout.Y_AXIS));
-        JScrollPane divScrollPane = new JScrollPane(divisionListPanel);
-        divScrollPane.setBorder(BorderFactory.createTitledBorder("Progres Divisi"));
-        divScrollPane.setPreferredSize(new Dimension(800, 160));
 
-        // Panel Gabungan Atas + Divisi
-        JPanel progressSection = new JPanel(new BorderLayout(5, 5));
-        progressSection.add(topPanel, BorderLayout.NORTH);
-        progressSection.add(divScrollPane, BorderLayout.CENTER);
+        JScrollPane divisionScrollPane = new JScrollPane(divisionListPanel);
+        divisionScrollPane.setBorder(BorderFactory.createTitledBorder("Progres Divisi"));
+        divisionScrollPane.setPreferredSize(new Dimension(800, 160));
+        return divisionScrollPane;
+    }
 
-        // Panel Bawah: 2 Tabel (Tugas Terlambat & 5 Deadline Terdekat)
-        String[] columns = new String[] { "Judul Tugas", "Divisi", "PIC", "Deadline" };
-
-        lateTableModel = new DefaultTableModel(columns, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        lateTable = new JTable(lateTableModel);
-        JScrollPane lateScrollPane = new JScrollPane(lateTable);
+    // Method membangun panel terpisah untuk tabel tugas terlambat dan 5 deadline terdekat.
+    private JSplitPane createTaskTablesSplitPane() {
+        lateTasksTableModel = createReadOnlyTableModel(TASK_TABLE_COLUMNS);
+        lateTasksTable = new JTable(lateTasksTableModel);
+        JScrollPane lateScrollPane = new JScrollPane(lateTasksTable);
         lateScrollPane.setBorder(BorderFactory.createTitledBorder("Tugas Terlambat"));
 
-        upcomingTableModel = new DefaultTableModel(columns, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        upcomingTable = new JTable(upcomingTableModel);
-        JScrollPane upcomingScrollPane = new JScrollPane(upcomingTable);
+        upcomingTasksTableModel = createReadOnlyTableModel(TASK_TABLE_COLUMNS);
+        upcomingTasksTable = new JTable(upcomingTasksTableModel);
+        JScrollPane upcomingScrollPane = new JScrollPane(upcomingTasksTable);
         upcomingScrollPane.setBorder(BorderFactory.createTitledBorder("5 Deadline Terdekat"));
 
         JSplitPane tablesSplitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, lateScrollPane, upcomingScrollPane);
         tablesSplitPane.setResizeWeight(0.5);
         tablesSplitPane.setPreferredSize(new Dimension(800, 220));
-
-        add(progressSection, BorderLayout.NORTH);
-        add(tablesSplitPane, BorderLayout.CENTER);
+        return tablesSplitPane;
     }
 
+    // Method mengosongkan tampilan dashboard saat belum ada event aktif.
     @Override
-    public void refresh() {
-        Event event = frame.getEvent();
-        if (event == null) {
-            totalProgressBar.setValue(0);
-            totalProgressBar.setString("0%");
-            totalSummaryLabel.setText("Belum ada event.");
-            divisionListPanel.removeAll();
-            divisionListPanel.revalidate();
-            divisionListPanel.repaint();
-            lateTableModel.setRowCount(0);
-            upcomingTableModel.setRowCount(0);
-            return;
-        }
+    protected void resetDisplay() {
+        totalProgressBar.setValue(0);
+        totalProgressBar.setString("0%");
+        totalSummaryLabel.setText("Belum ada event.");
 
-        // 1. Perbarui progres total & ringkasan HashMap + Collections.max/min
+        divisionListPanel.removeAll();
+        divisionListPanel.revalidate();
+        divisionListPanel.repaint();
+
+        lateTasksTableModel.setRowCount(0);
+        upcomingTasksTableModel.setRowCount(0);
+    }
+
+    // Method memperbarui seluruh statistik dan tabel dashboard dari event aktif.
+    @Override
+    protected void refreshContent(Event event) {
+        refreshSummary(event);
+        refreshDivisionList(event);
+        populateTaskTable(lateTasksTableModel, event.getLateTasks());
+        populateTaskTable(upcomingTasksTableModel, event.getUpcomingTasks());
+    }
+
+    // Method memperbarui progress bar total dan teks ringkasan status.
+    private void refreshSummary(Event event) {
         int totalTasks = event.getTotalTasks();
         int totalDone = event.getTotalDone();
         int progress = event.getProgress();
@@ -130,8 +148,10 @@ public class DashboardPanel extends RefreshablePanel {
                 + ", Terlambat: " + statusMap.get("Terlambat")
                 + " | Divisi Tertinggi: " + event.getHighestDivisionProgress() + "%"
                 + ", Terendah: " + event.getLowestDivisionProgress() + "%");
+    }
 
-        // 2. Perbarui daftar divisi
+    // Method mengisi ulang daftar baris progres setiap divisi.
+    private void refreshDivisionList(Event event) {
         divisionListPanel.removeAll();
         if (event.getDivisionCount() == 0) {
             JLabel emptyLabel = new JLabel("Belum ada divisi yang terdaftar.");
@@ -139,57 +159,51 @@ public class DashboardPanel extends RefreshablePanel {
             divisionListPanel.add(emptyLabel);
         } else {
             for (int i = 0; i < event.getDivisionCount(); i++) {
-                Division div = event.getDivision(i);
-                JPanel rowPanel = new JPanel(new BorderLayout(10, 5));
-                rowPanel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
-
-                JLabel nameLabel = new JLabel(div.getName());
-                nameLabel.setPreferredSize(new Dimension(160, 22));
-                nameLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
-
-                JProgressBar divBar = new JProgressBar(0, 100);
-                divBar.setValue(div.getProgress());
-                divBar.setStringPainted(true);
-                divBar.setString(div.getProgress() + "%");
-                divBar.setPreferredSize(new Dimension(300, 20));
-
-                JLabel countLabel = new JLabel(div.countDone() + "/" + div.getTaskCount() + " selesai (" + div.countLate() + " terlambat)");
-                countLabel.setPreferredSize(new Dimension(160, 22));
-
-                rowPanel.add(nameLabel, BorderLayout.WEST);
-                rowPanel.add(divBar, BorderLayout.CENTER);
-                rowPanel.add(countLabel, BorderLayout.EAST);
-
-                divisionListPanel.add(rowPanel);
+                Division division = event.getDivision(i);
+                divisionListPanel.add(createDivisionRowPanel(division));
             }
         }
         divisionListPanel.revalidate();
         divisionListPanel.repaint();
+    }
 
-        // 3. Perbarui tabel tugas terlambat
-        lateTableModel.setRowCount(0);
-        List<Task> lateTasks = event.getLateTasks();
-        for (Task t : lateTasks) {
-            Object[] row = new Object[] {
-                t.getTitle(),
-                t.getDivisionName(),
-                t.getPicText(),
-                TextUtil.formatDate(t.getDeadline())
-            };
-            lateTableModel.addRow(row);
-        }
+    // Method membuat satu baris visual berisi nama divisi, progress bar, dan jumlah selesai.
+    private JPanel createDivisionRowPanel(Division division) {
+        JPanel rowPanel = new JPanel(new BorderLayout(10, 5));
+        rowPanel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
 
-        // 4. Perbarui tabel 5 deadline terdekat (menggunakan overloaded method)
-        upcomingTableModel.setRowCount(0);
-        List<Task> upcomingTasks = event.getUpcomingTasks();
-        for (Task t : upcomingTasks) {
+        JLabel divisionNameLabel = new JLabel(division.getName());
+        divisionNameLabel.setPreferredSize(new Dimension(160, 22));
+        divisionNameLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
+
+        JProgressBar divisionProgressBar = new JProgressBar(0, 100);
+        divisionProgressBar.setValue(division.getProgress());
+        divisionProgressBar.setStringPainted(true);
+        divisionProgressBar.setString(division.getProgress() + "%");
+        divisionProgressBar.setPreferredSize(new Dimension(300, 20));
+
+        JLabel divisionCountLabel = new JLabel(
+                division.countDone() + "/" + division.getTaskCount()
+                + " selesai (" + division.countLate() + " terlambat)");
+        divisionCountLabel.setPreferredSize(new Dimension(160, 22));
+
+        rowPanel.add(divisionNameLabel, BorderLayout.WEST);
+        rowPanel.add(divisionProgressBar, BorderLayout.CENTER);
+        rowPanel.add(divisionCountLabel, BorderLayout.EAST);
+        return rowPanel;
+    }
+
+    // Method mengisi tabel tugas dashboard (terlambat maupun deadline terdekat).
+    private void populateTaskTable(DefaultTableModel tableModel, List<Task> tasks) {
+        tableModel.setRowCount(0);
+        for (Task task : tasks) {
             Object[] row = new Object[] {
-                t.getTitle(),
-                t.getDivisionName(),
-                t.getPicText(),
-                TextUtil.formatDate(t.getDeadline())
+                task.getTitle(),
+                task.getDivisionName(),
+                task.getPicText(),
+                TextUtil.formatDate(task.getDeadline())
             };
-            upcomingTableModel.addRow(row);
+            tableModel.addRow(row);
         }
     }
 }

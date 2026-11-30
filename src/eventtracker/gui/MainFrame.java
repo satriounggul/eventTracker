@@ -1,5 +1,13 @@
 package eventtracker.gui;
 
+import eventtracker.exception.InvalidDataException;
+import eventtracker.io.FileManager;
+import eventtracker.io.ReportExporter;
+import eventtracker.io.SampleData;
+import eventtracker.io.TextUtil;
+import eventtracker.model.Division;
+import eventtracker.model.Event;
+import eventtracker.model.Member;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -12,6 +20,7 @@ import java.awt.event.WindowEvent;
 import java.io.File;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
@@ -32,23 +41,18 @@ import javax.swing.JToolBar;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import eventtracker.exception.InvalidDataException;
-import eventtracker.io.FileManager;
-import eventtracker.io.ReportExporter;
-import eventtracker.io.SampleData;
-import eventtracker.io.TextUtil;
-import eventtracker.model.Division;
-import eventtracker.model.Event;
-import eventtracker.model.Member;
 
+// Jendela utama aplikasi Event Progress Tracker.
 public class MainFrame extends JFrame {
+    private static final String APP_TITLE = "Event Progress Tracker";
+
     private Event currentEvent;
     private File currentFile;
     private boolean dirty;
     private Member currentUser;
 
-    private JComboBox<String> userCombo;
-    private boolean updatingUserCombo;
+    private JComboBox<String> userComboBox;
+    private boolean updatingUserComboBox;
     private JLabel eventInfoLabel;
     private JLabel statusBarLabel;
 
@@ -56,17 +60,20 @@ public class MainFrame extends JFrame {
     private TaskPanel taskPanel;
     private DivisionPanel divisionPanel;
     private MeetingPanel meetingPanel;
+    private List<RefreshablePanel> tabPanels;
 
     private Thread monitorThread;
     private boolean monitorRunning;
 
+    // Constructor inisialisasi jendela utama, event default, dan thread pemantau status.
     public MainFrame() {
-        super("Event Progress Tracker");
+        super(APP_TITLE);
         dirty = false;
         currentFile = null;
         currentUser = null;
-        updatingUserCombo = false;
+        updatingUserComboBox = false;
         monitorRunning = true;
+        tabPanels = new ArrayList<>();
 
         try {
             currentEvent = new Event("Belum Ada Event", LocalDate.now());
@@ -79,7 +86,17 @@ public class MainFrame extends JFrame {
         startStatusMonitor();
     }
 
+    // Method menyusun komponen utama jendela aplikasi.
     private void initComponents() {
+        configureWindow();
+        buildMenuBar();
+        buildToolBar();
+        buildTabbedPane();
+        buildStatusBar();
+    }
+
+    // Method mengatur ukuran, posisi, dan aksi penutupan jendela.
+    private void configureWindow() {
         setSize(1000, 680);
         setMinimumSize(new Dimension(850, 550));
         setLocationRelativeTo(null);
@@ -93,19 +110,158 @@ public class MainFrame extends JFrame {
                 }
             }
         });
+    }
 
-        // 1. Menu Bar
-        buildMenuBar();
+    // Method membangun menu bar utama (File dan Tampilan).
+    private void buildMenuBar() {
+        JMenuBar menuBar = new JMenuBar();
+        menuBar.add(buildFileMenu());
+        menuBar.add(buildViewMenu());
+        setJMenuBar(menuBar);
+    }
 
-        // 2. Toolbar
-        buildToolBar();
+    // Method membangun menu File beserta seluruh item aksi berkas.
+    private JMenu buildFileMenu() {
+        JMenu fileMenu = new JMenu("File");
 
-        // 3. Tabbed Pane
+        fileMenu.add(createMenuItem("Event Baru", new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                onNewEvent();
+            }
+        }));
+        fileMenu.add(createMenuItem("Buka Event...", new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                onOpenEvent();
+            }
+        }));
+        fileMenu.add(createMenuItem("Simpan", new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                onSave();
+            }
+        }));
+        fileMenu.add(createMenuItem("Simpan Sebagai...", new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                onSaveAs();
+            }
+        }));
+        fileMenu.add(createMenuItem("Muat Data Contoh", new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                onLoadSampleData();
+            }
+        }));
+        fileMenu.addSeparator();
+        fileMenu.add(createMenuItem("Export Laporan TXT...", new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                onExportTxt();
+            }
+        }));
+        fileMenu.add(createMenuItem("Export Tugas CSV...", new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                onExportCsv();
+            }
+        }));
+        fileMenu.addSeparator();
+        fileMenu.add(createMenuItem("Keluar", new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                if (promptSaveIfDirty()) {
+                    shutdownApp();
+                }
+            }
+        }));
+
+        return fileMenu;
+    }
+
+    // Method membangun menu Tampilan untuk memilih Look and Feel Swing.
+    private JMenu buildViewMenu() {
+        JMenu viewMenu = new JMenu("Tampilan");
+        UIManager.LookAndFeelInfo[] lafs = UIManager.getInstalledLookAndFeels();
+        ButtonGroup lafGroup = new ButtonGroup();
+        String currentLafClass = UIManager.getLookAndFeel().getClass().getName();
+
+        for (int i = 0; i < lafs.length; i++) {
+            final UIManager.LookAndFeelInfo laf = lafs[i];
+            JRadioButtonMenuItem lafItem = new JRadioButtonMenuItem(laf.getName());
+            if (laf.getClassName().equals(currentLafClass)) {
+                lafItem.setSelected(true);
+            }
+            lafGroup.add(lafItem);
+            lafItem.addActionListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent e) {
+                    applyLookAndFeel(laf.getClassName());
+                }
+            });
+            viewMenu.add(lafItem);
+        }
+
+        return viewMenu;
+    }
+
+    // Helper membuat item menu dengan ActionListener.
+    private JMenuItem createMenuItem(String label, ActionListener listener) {
+        JMenuItem item = new JMenuItem(label);
+        item.addActionListener(listener);
+        return item;
+    }
+
+    // Method mengganti tema Look and Feel aplikasi.
+    private void applyLookAndFeel(String className) {
+        try {
+            UIManager.setLookAndFeel(className);
+            SwingUtilities.updateComponentTreeUI(MainFrame.this);
+        } catch (Exception ex) {
+            showError("Gagal mengganti tema: " + ex.getMessage());
+        }
+    }
+
+    // Method membangun toolbar atas berisi pilihan pengguna dan info event aktif.
+    private void buildToolBar() {
+        JToolBar toolBar = new JToolBar();
+        toolBar.setFloatable(false);
+        toolBar.setLayout(new FlowLayout(FlowLayout.LEFT, 10, 5));
+
+        userComboBox = new JComboBox<>();
+        userComboBox.setPreferredSize(new Dimension(220, 26));
+        userComboBox.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                onUserSelectionChanged();
+            }
+        });
+
+        eventInfoLabel = new JLabel("Event: -");
+        eventInfoLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
+
+        toolBar.add(new JLabel("Masuk sebagai:"));
+        toolBar.add(userComboBox);
+        toolBar.add(new JSeparator(JSeparator.VERTICAL));
+        toolBar.add(eventInfoLabel);
+
+        add(toolBar, BorderLayout.NORTH);
+    }
+
+    // Method membangun tab utama dan mendaftarkannya ke list polimorfik tabPanels.
+    private void buildTabbedPane() {
         JTabbedPane tabbedPane = new JTabbedPane();
         dashboardPanel = new DashboardPanel(this);
         taskPanel = new TaskPanel(this);
         divisionPanel = new DivisionPanel(this);
         meetingPanel = new MeetingPanel(this);
+
+        tabPanels.clear();
+        tabPanels.add(dashboardPanel);
+        tabPanels.add(taskPanel);
+        tabPanels.add(divisionPanel);
+        tabPanels.add(meetingPanel);
 
         tabbedPane.addTab("Dashboard", dashboardPanel);
         tabbedPane.addTab("Tugas", taskPanel);
@@ -113,8 +269,10 @@ public class MainFrame extends JFrame {
         tabbedPane.addTab("Notulensi", meetingPanel);
 
         add(tabbedPane, BorderLayout.CENTER);
+    }
 
-        // 4. Status Bar (diperbarui secara berkala oleh background thread)
+    // Method membangun status bar di bagian bawah jendela.
+    private void buildStatusBar() {
         JPanel statusPanel = new JPanel(new BorderLayout());
         statusPanel.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
         statusBarLabel = new JLabel("Siap.");
@@ -123,19 +281,37 @@ public class MainFrame extends JFrame {
         add(statusPanel, BorderLayout.SOUTH);
     }
 
+    // Method menangani perpindahan pengguna aktif pada dropdown toolbar.
+    private void onUserSelectionChanged() {
+        if (updatingUserComboBox) {
+            return;
+        }
+        int selectedIndex = userComboBox.getSelectedIndex();
+        if (selectedIndex <= 0 || currentEvent == null || selectedIndex > currentEvent.getMemberCount()) {
+            currentUser = null;
+        } else {
+            currentUser = currentEvent.getMember(selectedIndex - 1);
+        }
+        refreshAll();
+    }
+
+    // Method menjalankan background thread pemantau status bar.
     private void startStatusMonitor() {
         monitorThread = new Thread(new StatusMonitor());
         monitorThread.start();
     }
 
+    // Method tersinkronisasi mengecek apakah thread pemantau masih aktif.
     private synchronized boolean isMonitorRunning() {
         return monitorRunning;
     }
 
+    // Method tersinkronisasi menghentikan loop thread pemantau.
     private synchronized void stopMonitor() {
         monitorRunning = false;
     }
 
+    // Method menghentikan thread background dan menutup aplikasi secara bersih.
     private void shutdownApp() {
         stopMonitor();
         if (monitorThread != null) {
@@ -145,7 +321,7 @@ public class MainFrame extends JFrame {
         System.exit(0);
     }
 
-    // Multithreading: Runnable untuk memantau status event & file di background
+    // Runnable untuk memperbarui status event dan ukuran file secara berkala di background.
     private class StatusMonitor implements Runnable {
         @Override
         public void run() {
@@ -168,6 +344,48 @@ public class MainFrame extends JFrame {
         }
     }
 
+    // Runnable untuk mengekspor laporan TXT atau CSV di background thread agar GUI tetap responsif.
+    private class ExportWorker implements Runnable {
+        private Event eventToExport;
+        private File targetFile;
+        private boolean exportAsCsv;
+
+        public ExportWorker(Event eventToExport, File targetFile, boolean exportAsCsv) {
+            this.eventToExport = eventToExport;
+            this.targetFile = targetFile;
+            this.exportAsCsv = exportAsCsv;
+        }
+
+        @Override
+        public void run() {
+            try {
+                if (exportAsCsv) {
+                    ReportExporter.exportCsv(eventToExport, targetFile);
+                } else {
+                    ReportExporter.exportTxt(eventToExport, targetFile);
+                }
+                final String successMessage = (exportAsCsv ? "Daftar tugas berhasil diexport ke: " : "Laporan berhasil diexport ke: ")
+                        + targetFile.getName() + " (" + targetFile.length() + " bytes)";
+                SwingUtilities.invokeLater(new Runnable() {
+                    @Override
+                    public void run() {
+                        showInfo(successMessage);
+                    }
+                });
+            } catch (final IOException ex) {
+                final String errorMessage = (exportAsCsv ? "Gagal menulis CSV: " : "Gagal menulis laporan: ")
+                        + ex.getMessage();
+                SwingUtilities.invokeLater(new Runnable() {
+                    @Override
+                    public void run() {
+                        showError(errorMessage);
+                    }
+                });
+            }
+        }
+    }
+
+    // Method tersinkronisasi menyusun teks ringkasan pada status bar.
     private synchronized String buildStatusText() {
         StringBuilder sb = new StringBuilder();
         if (currentEvent != null) {
@@ -177,183 +395,40 @@ public class MainFrame extends JFrame {
         } else {
             sb.append("Belum ada event aktif");
         }
+
         if (currentFile != null && currentFile.exists()) {
             sb.append(" | File: ").append(currentFile.getName())
               .append(" (").append(currentFile.length()).append(" bytes)");
         } else {
             sb.append(" | File belum disimpan");
         }
+
         if (dirty) {
             sb.append(" [Perubahan belum disimpan]");
         }
         return sb.toString();
     }
 
-    private void buildMenuBar() {
-        JMenuBar menuBar = new JMenuBar();
-
-        // Menu File
-        JMenu fileMenu = new JMenu("File");
-
-        JMenuItem newEventItem = new JMenuItem("Event Baru");
-        newEventItem.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                onNewEvent();
-            }
-        });
-
-        JMenuItem openEventItem = new JMenuItem("Buka Event...");
-        openEventItem.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                onOpenEvent();
-            }
-        });
-
-        JMenuItem saveItem = new JMenuItem("Simpan");
-        saveItem.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                onSave();
-            }
-        });
-
-        JMenuItem saveAsItem = new JMenuItem("Simpan Sebagai...");
-        saveAsItem.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                onSaveAs();
-            }
-        });
-
-        JMenuItem loadSampleItem = new JMenuItem("Muat Data Contoh");
-        loadSampleItem.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                onLoadSampleData();
-            }
-        });
-
-        JMenuItem exportTxtItem = new JMenuItem("Export Laporan TXT...");
-        exportTxtItem.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                onExportTxt();
-            }
-        });
-
-        JMenuItem exportCsvItem = new JMenuItem("Export Tugas CSV...");
-        exportCsvItem.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                onExportCsv();
-            }
-        });
-
-        JMenuItem exitItem = new JMenuItem("Keluar");
-        exitItem.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                if (promptSaveIfDirty()) {
-                    shutdownApp();
-                }
-            }
-        });
-
-        fileMenu.add(newEventItem);
-        fileMenu.add(openEventItem);
-        fileMenu.add(saveItem);
-        fileMenu.add(saveAsItem);
-        fileMenu.add(loadSampleItem);
-        fileMenu.addSeparator();
-        fileMenu.add(exportTxtItem);
-        fileMenu.add(exportCsvItem);
-        fileMenu.addSeparator();
-        fileMenu.add(exitItem);
-
-        // Menu Tampilan
-        JMenu viewMenu = new JMenu("Tampilan");
-        UIManager.LookAndFeelInfo[] lafs = UIManager.getInstalledLookAndFeels();
-        ButtonGroup lafGroup = new ButtonGroup();
-        String currentLafClass = UIManager.getLookAndFeel().getClass().getName();
-
-        for (int i = 0; i < lafs.length; i++) {
-            final UIManager.LookAndFeelInfo laf = lafs[i];
-            JRadioButtonMenuItem lafItem = new JRadioButtonMenuItem(laf.getName());
-            if (laf.getClassName().equals(currentLafClass)) {
-                lafItem.setSelected(true);
-            }
-            lafGroup.add(lafItem);
-            lafItem.addActionListener(new ActionListener() {
-                @Override
-                public void actionPerformed(ActionEvent e) {
-                    try {
-                        UIManager.setLookAndFeel(laf.getClassName());
-                        SwingUtilities.updateComponentTreeUI(MainFrame.this);
-                    } catch (Exception ex) {
-                        showError("Gagal mengganti tema: " + ex.getMessage());
-                    }
-                }
-            });
-            viewMenu.add(lafItem);
-        }
-
-        menuBar.add(fileMenu);
-        menuBar.add(viewMenu);
-        setJMenuBar(menuBar);
-    }
-
-    private void buildToolBar() {
-        JToolBar toolBar = new JToolBar();
-        toolBar.setFloatable(false);
-        toolBar.setLayout(new FlowLayout(FlowLayout.LEFT, 10, 5));
-
-        toolBar.add(new JLabel("Masuk sebagai:"));
-        userCombo = new JComboBox<>();
-        userCombo.setPreferredSize(new Dimension(220, 26));
-        userCombo.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                if (updatingUserCombo) {
-                    return;
-                }
-                int idx = userCombo.getSelectedIndex();
-                if (idx <= 0 || currentEvent == null || idx > currentEvent.getMemberCount()) {
-                    currentUser = null;
-                } else {
-                    currentUser = currentEvent.getMember(idx - 1);
-                }
-                refreshAll();
-            }
-        });
-        toolBar.add(userCombo);
-
-        toolBar.add(new JSeparator(JSeparator.VERTICAL));
-
-        eventInfoLabel = new JLabel("Event: -");
-        eventInfoLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
-        toolBar.add(eventInfoLabel);
-
-        add(toolBar, BorderLayout.NORTH);
-    }
-
+    // Method getter event aktif.
     public Event getEvent() {
         return currentEvent;
     }
 
-    public void setEvent(Event e) {
-        this.currentEvent = e;
+    // Method setter event aktif sekaligus mereset status simpan dan pengguna.
+    public void setEvent(Event event) {
+        this.currentEvent = event;
         this.dirty = false;
         this.currentFile = null;
         this.currentUser = null;
         refreshAll();
     }
 
+    // Method getter pengguna yang sedang aktif.
     public Member getCurrentUser() {
         return currentUser;
     }
 
+    // Method mengecek hak akses edit pada divisi tertentu.
     public boolean canEdit(String divisionName) {
         if (currentUser == null) {
             return true;
@@ -361,6 +436,7 @@ public class MainFrame extends JFrame {
         return currentUser.canEdit(divisionName);
     }
 
+    // Method mengecek hak akses pengelolaan event (divisi & anggota).
     public boolean canManage() {
         if (currentUser == null) {
             return true;
@@ -368,14 +444,24 @@ public class MainFrame extends JFrame {
         return currentUser.canManageEvent();
     }
 
+    // Method menandai adanya perubahan data dan memperbarui seluruh tampilan.
     public void dataChanged() {
         dirty = true;
         refreshAll();
     }
 
+    // Method menyegarkan seluruh elemen UI jendela utama dan semua tab panel.
     public void refreshAll() {
-        // Perbarui judul window menggunakan StringBuilder
-        StringBuilder title = new StringBuilder("Event Progress Tracker");
+        updateWindowTitle();
+        updateEventInfoLabel();
+        refreshUserComboBox();
+        refreshAllPanels();
+        updateStatusBar();
+    }
+
+    // Method memperbarui judul jendela dengan nama event dan tanda perubahan.
+    private void updateWindowTitle() {
+        StringBuilder title = new StringBuilder(APP_TITLE);
         if (currentEvent != null) {
             title.append(" - ").append(currentEvent.getName());
         }
@@ -383,72 +469,80 @@ public class MainFrame extends JFrame {
             title.append(" *");
         }
         setTitle(title.toString());
+    }
 
-        // Perbarui label event di toolbar
+    // Method memperbarui label informasi event di toolbar.
+    private void updateEventInfoLabel() {
         if (currentEvent != null) {
-            eventInfoLabel.setText("Event: " + currentEvent.getName() + " (" + TextUtil.formatDate(currentEvent.getDate()) + ")");
+            eventInfoLabel.setText("Event: " + currentEvent.getName()
+                    + " (" + TextUtil.formatDate(currentEvent.getDate()) + ")");
         } else {
             eventInfoLabel.setText("Event: -");
         }
+    }
 
-        // Perbarui dropdown user
-        updatingUserCombo = true;
-        userCombo.removeAllItems();
-        userCombo.addItem("(Akses Penuh / Tamu)");
+    // Method mengisi ulang dropdown pengguna sesuai daftar anggota event.
+    private void refreshUserComboBox() {
+        updatingUserComboBox = true;
+        userComboBox.removeAllItems();
+        userComboBox.addItem("(Akses Penuh / Tamu)");
+
         if (currentEvent != null) {
             for (int i = 0; i < currentEvent.getMemberCount(); i++) {
-                Member m = currentEvent.getMember(i);
-                userCombo.addItem(m.toString());
+                userComboBox.addItem(currentEvent.getMember(i).toString());
             }
         }
 
-        if (currentUser == null) {
-            userCombo.setSelectedIndex(0);
+        int selectedIndex = findCurrentUserIndex();
+        if (selectedIndex == -1) {
+            currentUser = null;
+            userComboBox.setSelectedIndex(0);
         } else {
-            int foundIdx = -1;
-            if (currentEvent != null) {
-                for (int i = 0; i < currentEvent.getMemberCount(); i++) {
-                    if (currentEvent.getMember(i) == currentUser) {
-                        foundIdx = i + 1;
-                        break;
-                    }
+            userComboBox.setSelectedIndex(selectedIndex);
+        }
+        updatingUserComboBox = false;
+    }
+
+    // Method mencari posisi indeks currentUser di dalam dropdown pengguna.
+    private int findCurrentUserIndex() {
+        if (currentUser == null) {
+            return 0;
+        }
+        if (currentEvent != null) {
+            for (int i = 0; i < currentEvent.getMemberCount(); i++) {
+                if (currentEvent.getMember(i) == currentUser) {
+                    return i + 1;
                 }
             }
-            if (foundIdx != -1) {
-                userCombo.setSelectedIndex(foundIdx);
-            } else {
-                currentUser = null;
-                userCombo.setSelectedIndex(0);
-            }
         }
-        updatingUserCombo = false;
+        return -1;
+    }
 
-        // Refresh panel anak
-        if (dashboardPanel != null) {
-            dashboardPanel.refresh();
+    // Method memperbarui seluruh panel tab secara polimorfik.
+    private void refreshAllPanels() {
+        for (RefreshablePanel panel : tabPanels) {
+            panel.refresh();
         }
-        if (taskPanel != null) {
-            taskPanel.refresh();
-        }
-        if (divisionPanel != null) {
-            divisionPanel.refresh();
-        }
-        if (meetingPanel != null) {
-            meetingPanel.refresh();
-        }
+    }
+
+    // Method memperbarui teks status bar secara langsung.
+    private void updateStatusBar() {
         if (statusBarLabel != null) {
             statusBarLabel.setText(buildStatusText());
         }
     }
 
+    // Method menampilkan dialog pesan kesalahan.
     public void showError(String message) {
         JOptionPane.showMessageDialog(this, message, "Kesalahan", JOptionPane.ERROR_MESSAGE);
     }
 
+    // Method menampilkan dialog pesan informasi.
     public void showInfo(String message) {
         JOptionPane.showMessageDialog(this, message, "Informasi", JOptionPane.INFORMATION_MESSAGE);
     }
 
+    // Method menanyakan konfirmasi simpan bila terdapat perubahan yang belum disimpan.
     public boolean promptSaveIfDirty() {
         if (!dirty) {
             return true;
@@ -464,77 +558,99 @@ public class MainFrame extends JFrame {
             return onSave();
         } else if (option == JOptionPane.NO_OPTION) {
             return true;
-        } else {
-            return false;
         }
+        return false;
     }
 
+    // Helper menyiapkan JFileChooser dengan filter ekstensi dan nama file bawaan.
+    private JFileChooser createFileChooser(String title, String filterDescription, String extension, String defaultFileName) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle(title);
+        chooser.setFileFilter(new FileNameExtensionFilter(filterDescription, extension));
+        if (defaultFileName != null && !defaultFileName.isEmpty()) {
+            chooser.setSelectedFile(new File(defaultFileName));
+        }
+        return chooser;
+    }
+
+    // Helper memastikan file keluaran memiliki ekstensi yang sesuai.
+    private File ensureFileExtension(File file, String extension) {
+        String dotExt = "." + extension.toLowerCase();
+        if (!file.getName().toLowerCase().endsWith(dotExt)) {
+            return new File(file.getAbsolutePath() + dotExt);
+        }
+        return file;
+    }
+
+    // Method menangani pembuatan event baru melalui dialog form.
     private void onNewEvent() {
         if (!promptSaveIfDirty()) {
             return;
         }
 
-        JTextField nameField = new JTextField(20);
-        JTextField dateField = new JTextField(TextUtil.formatDate(LocalDate.now().plusDays(30)), 12);
-        JTextField divField = new JTextField(20);
+        JTextField nameTextField = new JTextField(20);
+        JTextField dateTextField = new JTextField(TextUtil.formatDate(LocalDate.now().plusDays(30)), 12);
+        JTextField divisionTextField = new JTextField(20);
 
-        JPanel panel = new JPanel(new GridLayout(3, 2, 6, 6));
-        panel.add(new JLabel("Nama Event:"));
-        panel.add(nameField);
-        panel.add(new JLabel("Tanggal Event (dd-MM-yyyy):"));
-        panel.add(dateField);
-        panel.add(new JLabel("Divisi Awal (pisahkan koma):"));
-        panel.add(divField);
+        JPanel formPanel = new JPanel(new GridLayout(3, 2, 6, 6));
+        formPanel.add(new JLabel("Nama Event:"));
+        formPanel.add(nameTextField);
+        formPanel.add(new JLabel("Tanggal Event (dd-MM-yyyy):"));
+        formPanel.add(dateTextField);
+        formPanel.add(new JLabel("Divisi Awal (pisahkan koma):"));
+        formPanel.add(divisionTextField);
 
-        int result = JOptionPane.showConfirmDialog(this, panel, "Buat Event Baru", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        int result = JOptionPane.showConfirmDialog(
+                this, formPanel, "Buat Event Baru",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+
         if (result == JOptionPane.OK_OPTION) {
-            String name = nameField.getText().trim();
-            if (name.isEmpty()) {
-                showError("Nama event tidak boleh kosong.");
-                return;
-            }
-            LocalDate date;
-            try {
-                date = TextUtil.parseDate(dateField.getText());
-            } catch (InvalidDataException ex) {
-                showError(ex.getMessage());
-                return;
-            }
-
-            try {
-                Event newEvent = new Event(name, date);
-                List<String> initDivs = TextUtil.splitPics(divField.getText());
-                for (String divName : initDivs) {
-                    if (!divName.isEmpty()) {
-                        newEvent.addDivision(new Division(divName, ""));
-                    }
-                }
-                currentEvent = newEvent;
-                currentFile = null;
-                dirty = false;
-                currentUser = null;
-                refreshAll();
-            } catch (InvalidDataException ex) {
-                showError(ex.getMessage());
-            }
+            createEventFromInput(nameTextField.getText(), dateTextField.getText(), divisionTextField.getText());
         }
     }
 
+    // Method memvalidasi input dialog dan mengaktifkan event baru.
+    private void createEventFromInput(String rawName, String rawDate, String rawDivisions) {
+        String name = rawName.trim();
+        if (name.isEmpty()) {
+            showError("Nama event tidak boleh kosong.");
+            return;
+        }
+
+        LocalDate eventDate;
+        try {
+            eventDate = TextUtil.parseDate(rawDate);
+        } catch (InvalidDataException ex) {
+            showError(ex.getMessage());
+            return;
+        }
+
+        try {
+            Event newEvent = new Event(name, eventDate);
+            List<String> initialDivisions = TextUtil.splitPics(rawDivisions);
+            for (String divisionName : initialDivisions) {
+                if (!divisionName.isEmpty()) {
+                    newEvent.addDivision(new Division(divisionName, ""));
+                }
+            }
+            setEvent(newEvent);
+        } catch (InvalidDataException ex) {
+            showError(ex.getMessage());
+        }
+    }
+
+    // Method menangani pembukaan file event (.evt).
     private void onOpenEvent() {
         if (!promptSaveIfDirty()) {
             return;
         }
 
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Buka File Event");
-        chooser.setFileFilter(new FileNameExtensionFilter("Event File (*.evt)", "evt"));
-
-        int result = chooser.showOpenDialog(this);
-        if (result == JFileChooser.APPROVE_OPTION) {
+        JFileChooser chooser = createFileChooser("Buka File Event", "Event File (*.evt)", "evt", null);
+        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             File selectedFile = chooser.getSelectedFile();
             try {
-                Event loaded = FileManager.load(selectedFile);
-                currentEvent = loaded;
+                Event loadedEvent = FileManager.load(selectedFile);
+                currentEvent = loadedEvent;
                 currentFile = selectedFile;
                 dirty = false;
                 currentUser = null;
@@ -548,7 +664,12 @@ public class MainFrame extends JFrame {
         }
     }
 
+    // Method menyimpan event ke file aktif atau membuka dialog Simpan Sebagai.
     private boolean onSave() {
+        if (currentEvent == null) {
+            showError("Tidak ada event yang aktif.");
+            return false;
+        }
         if (currentFile == null) {
             return onSaveAs();
         }
@@ -564,21 +685,18 @@ public class MainFrame extends JFrame {
         }
     }
 
+    // Method menyimpan event ke lokasi file baru (.evt).
     private boolean onSaveAs() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Simpan Event Sebagai");
-        chooser.setFileFilter(new FileNameExtensionFilter("Event File (*.evt)", "evt"));
-        if (currentEvent != null) {
-            String defaultFileName = TextUtil.sanitizeFileName(currentEvent.getName()) + ".evt";
-            chooser.setSelectedFile(new File(defaultFileName));
+        if (currentEvent == null) {
+            showError("Tidak ada event yang aktif.");
+            return false;
         }
 
-        int result = chooser.showSaveDialog(this);
-        if (result == JFileChooser.APPROVE_OPTION) {
-            File selectedFile = chooser.getSelectedFile();
-            if (!selectedFile.getName().toLowerCase().endsWith(".evt")) {
-                selectedFile = new File(selectedFile.getAbsolutePath() + ".evt");
-            }
+        String defaultFileName = TextUtil.sanitizeFileName(currentEvent.getName()) + ".evt";
+        JFileChooser chooser = createFileChooser("Simpan Event Sebagai", "Event File (*.evt)", "evt", defaultFileName);
+
+        if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
+            File selectedFile = ensureFileExtension(chooser.getSelectedFile(), "evt");
             try {
                 FileManager.save(currentEvent, selectedFile);
                 currentFile = selectedFile;
@@ -594,114 +712,51 @@ public class MainFrame extends JFrame {
         return false;
     }
 
+    // Method memuat data contoh bawaan aplikasi.
     private void onLoadSampleData() {
         if (!promptSaveIfDirty()) {
             return;
         }
 
-        Event sample = SampleData.create();
-        if (sample != null) {
-            currentEvent = sample;
-            currentFile = null;
-            dirty = false;
-            currentUser = null;
-            refreshAll();
+        Event sampleEvent = SampleData.create();
+        if (sampleEvent != null) {
+            setEvent(sampleEvent);
             showInfo("Data contoh berhasil dimuat.");
         } else {
             showError("Gagal memuat data contoh.");
         }
     }
 
+    // Method mengekspor laporan progres event ke file TXT melalui background thread.
     private void onExportTxt() {
         if (currentEvent == null) {
             showError("Tidak ada event yang aktif.");
             return;
         }
 
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Export Laporan TXT");
-        chooser.setFileFilter(new FileNameExtensionFilter("Text File (*.txt)", "txt"));
         String defaultFileName = "Laporan_" + TextUtil.sanitizeFileName(currentEvent.getName()) + ".txt";
-        chooser.setSelectedFile(new File(defaultFileName));
+        JFileChooser chooser = createFileChooser("Export Laporan TXT", "Text File (*.txt)", "txt", defaultFileName);
 
-        int result = chooser.showSaveDialog(this);
-        if (result == JFileChooser.APPROVE_OPTION) {
-            File selectedFile = chooser.getSelectedFile();
-            if (!selectedFile.getName().toLowerCase().endsWith(".txt")) {
-                selectedFile = new File(selectedFile.getAbsolutePath() + ".txt");
-            }
-            final File targetFile = selectedFile;
-            final Event eventToExport = currentEvent;
-
-            // Jalankan export di background thread agar GUI tetap responsif
-            Thread exportThread = new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        ReportExporter.exportTxt(eventToExport, targetFile);
-                        SwingUtilities.invokeLater(new Runnable() {
-                            @Override
-                            public void run() {
-                                showInfo("Laporan berhasil diexport ke: " + targetFile.getName() + " (" + targetFile.length() + " bytes)");
-                            }
-                        });
-                    } catch (final IOException ex) {
-                        SwingUtilities.invokeLater(new Runnable() {
-                            @Override
-                            public void run() {
-                                showError("Gagal menulis laporan: " + ex.getMessage());
-                            }
-                        });
-                    }
-                }
-            });
+        if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
+            File targetFile = ensureFileExtension(chooser.getSelectedFile(), "txt");
+            Thread exportThread = new Thread(new ExportWorker(currentEvent, targetFile, false));
             exportThread.start();
         }
     }
 
+    // Method mengekspor daftar tugas event ke file CSV melalui background thread.
     private void onExportCsv() {
         if (currentEvent == null) {
             showError("Tidak ada event yang aktif.");
             return;
         }
 
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Export Tugas CSV");
-        chooser.setFileFilter(new FileNameExtensionFilter("CSV File (*.csv)", "csv"));
         String defaultFileName = "Tugas_" + TextUtil.sanitizeFileName(currentEvent.getName()) + ".csv";
-        chooser.setSelectedFile(new File(defaultFileName));
+        JFileChooser chooser = createFileChooser("Export Tugas CSV", "CSV File (*.csv)", "csv", defaultFileName);
 
-        int result = chooser.showSaveDialog(this);
-        if (result == JFileChooser.APPROVE_OPTION) {
-            File selectedFile = chooser.getSelectedFile();
-            if (!selectedFile.getName().toLowerCase().endsWith(".csv")) {
-                selectedFile = new File(selectedFile.getAbsolutePath() + ".csv");
-            }
-            final File targetFile = selectedFile;
-            final Event eventToExport = currentEvent;
-
-            // Jalankan export di background thread agar GUI tetap responsif
-            Thread exportThread = new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        ReportExporter.exportCsv(eventToExport, targetFile);
-                        SwingUtilities.invokeLater(new Runnable() {
-                            @Override
-                            public void run() {
-                                showInfo("Daftar tugas berhasil diexport ke: " + targetFile.getName() + " (" + targetFile.length() + " bytes)");
-                            }
-                        });
-                    } catch (final IOException ex) {
-                        SwingUtilities.invokeLater(new Runnable() {
-                            @Override
-                            public void run() {
-                                showError("Gagal menulis CSV: " + ex.getMessage());
-                            }
-                        });
-                    }
-                }
-            });
+        if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
+            File targetFile = ensureFileExtension(chooser.getSelectedFile(), "csv");
+            Thread exportThread = new Thread(new ExportWorker(currentEvent, targetFile, true));
             exportThread.start();
         }
     }

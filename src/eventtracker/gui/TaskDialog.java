@@ -1,5 +1,13 @@
 package eventtracker.gui;
 
+import eventtracker.exception.DataNotFoundException;
+import eventtracker.exception.InvalidDataException;
+import eventtracker.io.TextUtil;
+import eventtracker.model.Division;
+import eventtracker.model.Event;
+import eventtracker.model.Priority;
+import eventtracker.model.Status;
+import eventtracker.model.Task;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -22,32 +30,28 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import eventtracker.exception.DataNotFoundException;
-import eventtracker.exception.InvalidDataException;
-import eventtracker.io.TextUtil;
-import eventtracker.model.Division;
-import eventtracker.model.Event;
-import eventtracker.model.Priority;
-import eventtracker.model.Status;
-import eventtracker.model.Task;
 
+// Dialog form untuk menambah tugas baru atau mengubah tugas yang sudah ada.
 public class TaskDialog extends JDialog {
+    private static final int FORM_LABEL_WIDTH = 150;
+
     private Event event;
     private Task taskToEdit;
     private boolean confirmed;
 
-    private JTextField titleField;
-    private JComboBox<String> divisionCombo;
-    private JTextArea descArea;
-    private JTextField picField;
+    private JTextField titleTextField;
+    private JComboBox<String> divisionComboBox;
+    private JTextArea descriptionTextArea;
+    private JTextField picTextField;
     private JCheckBox allPicsCheckBox;
-    private JComboBox<String> priorityCombo;
-    private JTextField deadlineField;
-    private JComboBox<String> statusCombo;
-    private JTextArea notesArea;
-    private JTextField linkField;
-    private JCheckBox qcCheckBox;
+    private JComboBox<String> priorityComboBox;
+    private JTextField deadlineTextField;
+    private JComboBox<String> statusComboBox;
+    private JTextArea notesTextArea;
+    private JTextField resultLinkTextField;
+    private JCheckBox qualityControlCheckBox;
 
+    // Constructor inisialisasi dialog tugas (mode tambah jika taskToEdit bernilai null).
     public TaskDialog(Frame parent, Event event, Task taskToEdit, String defaultDivision) {
         super(parent, (taskToEdit == null ? "Tambah Tugas" : "Ubah Tugas"), true);
         this.event = event;
@@ -59,124 +63,124 @@ public class TaskDialog extends JDialog {
         setLocationRelativeTo(parent);
     }
 
+    // Method menyusun panel form dan tombol aksi dialog.
     private void initComponents(String defaultDivision) {
         setLayout(new BorderLayout(10, 10));
+        add(createFormPanel(defaultDivision), BorderLayout.CENTER);
+        add(createButtonPanel(), BorderLayout.SOUTH);
 
+        if (taskToEdit != null) {
+            populateFormForEdit();
+        }
+    }
+
+    // Method membangun seluruh baris input form tugas.
+    private JPanel createFormPanel(String defaultDivision) {
         JPanel formPanel = new JPanel();
         formPanel.setLayout(new BoxLayout(formPanel, BoxLayout.Y_AXIS));
         formPanel.setBorder(BorderFactory.createEmptyBorder(10, 12, 6, 12));
 
-        // 1. Judul
-        titleField = new JTextField(25);
-        formPanel.add(createRow("Judul Tugas:", titleField));
-        formPanel.add(Box.createVerticalStrut(6));
+        titleTextField = new JTextField(25);
+        divisionComboBox = createDivisionComboBox(defaultDivision);
+        descriptionTextArea = new JTextArea(3, 25);
+        picTextField = new JTextField(25);
+        allPicsCheckBox = createAllPicsCheckBox();
+        priorityComboBox = createPriorityComboBox();
+        deadlineTextField = new JTextField(TextUtil.formatDate(LocalDate.now().plusDays(7)), 15);
+        statusComboBox = createStatusComboBox();
+        notesTextArea = new JTextArea(2, 25);
+        resultLinkTextField = new JTextField(25);
+        qualityControlCheckBox = new JCheckBox("Quality Control (QC)");
 
-        // 2. Divisi
-        String[] divNames = new String[event.getDivisionCount()];
-        for (int i = 0; i < event.getDivisionCount(); i++) {
-            divNames[i] = event.getDivision(i).getName();
-        }
-        divisionCombo = new JComboBox<>(divNames);
-        if (defaultDivision != null && !defaultDivision.isEmpty()) {
-            divisionCombo.setSelectedItem(defaultDivision);
-        }
-        formPanel.add(createRow("Divisi:", divisionCombo));
+        formPanel.add(createFormRow("Judul Tugas:", titleTextField));
         formPanel.add(Box.createVerticalStrut(6));
-
-        // 3. Deskripsi
-        descArea = new JTextArea(3, 25);
-        descArea.setLineWrap(true);
-        descArea.setWrapStyleWord(true);
-        formPanel.add(createRow("Deskripsi:", new JScrollPane(descArea)));
+        formPanel.add(createFormRow("Divisi:", divisionComboBox));
         formPanel.add(Box.createVerticalStrut(6));
-
-        // 4. PIC
-        picField = new JTextField(25);
-        formPanel.add(createRow("PIC (pisahkan koma):", picField));
+        formPanel.add(createFormRow("Deskripsi:", createScrollableTextArea(descriptionTextArea)));
+        formPanel.add(Box.createVerticalStrut(6));
+        formPanel.add(createFormRow("PIC (pisahkan koma):", picTextField));
         formPanel.add(Box.createVerticalStrut(4));
+        formPanel.add(createFormRow("", allPicsCheckBox));
+        formPanel.add(Box.createVerticalStrut(6));
+        formPanel.add(createFormRow("Prioritas:", priorityComboBox));
+        formPanel.add(Box.createVerticalStrut(6));
+        formPanel.add(createFormRow("Deadline (dd-MM-yyyy):", deadlineTextField));
+        formPanel.add(Box.createVerticalStrut(6));
+        formPanel.add(createFormRow("Status:", statusComboBox));
+        formPanel.add(Box.createVerticalStrut(6));
+        formPanel.add(createFormRow("Catatan:", createScrollableTextArea(notesTextArea)));
+        formPanel.add(Box.createVerticalStrut(6));
+        formPanel.add(createFormRow("Link Hasil:", resultLinkTextField));
+        formPanel.add(Box.createVerticalStrut(6));
+        formPanel.add(createFormRow("", qualityControlCheckBox));
 
-        // 5. Opsi Semua Anggota
-        allPicsCheckBox = new JCheckBox("Semua anggota divisi");
-        allPicsCheckBox.addActionListener(new ActionListener() {
+        return formPanel;
+    }
+
+    // Method membangun dropdown pilihan divisi dari event aktif.
+    private JComboBox<String> createDivisionComboBox(String defaultDivision) {
+        String[] divisionNames = new String[event.getDivisionCount()];
+        for (int i = 0; i < event.getDivisionCount(); i++) {
+            divisionNames[i] = event.getDivision(i).getName();
+        }
+        JComboBox<String> comboBox = new JComboBox<>(divisionNames);
+        if (defaultDivision != null && !defaultDivision.isEmpty()) {
+            comboBox.setSelectedItem(defaultDivision);
+        }
+        return comboBox;
+    }
+
+    // Method membangun checkbox opsi semua anggota divisi sebagai PIC.
+    private JCheckBox createAllPicsCheckBox() {
+        JCheckBox checkBox = new JCheckBox("Semua anggota divisi");
+        checkBox.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                picField.setEnabled(!allPicsCheckBox.isSelected());
+                picTextField.setEnabled(!checkBox.isSelected());
             }
         });
-        formPanel.add(createRow("", allPicsCheckBox));
-        formPanel.add(Box.createVerticalStrut(6));
+        return checkBox;
+    }
 
-        // 6. Prioritas
-        priorityCombo = new JComboBox<>(new String[] {
+    // Method membangun dropdown pilihan prioritas tugas.
+    private JComboBox<String> createPriorityComboBox() {
+        JComboBox<String> comboBox = new JComboBox<>(new String[] {
             Priority.RENDAH.getLabel(),
             Priority.SEDANG.getLabel(),
             Priority.TINGGI.getLabel()
         });
-        priorityCombo.setSelectedIndex(1); // Default SEDANG
-        formPanel.add(createRow("Prioritas:", priorityCombo));
-        formPanel.add(Box.createVerticalStrut(6));
+        comboBox.setSelectedIndex(1); // Default SEDANG
+        return comboBox;
+    }
 
-        // 7. Deadline
-        deadlineField = new JTextField(TextUtil.formatDate(LocalDate.now().plusDays(7)), 15);
-        formPanel.add(createRow("Deadline (dd-MM-yyyy):", deadlineField));
-        formPanel.add(Box.createVerticalStrut(6));
-
-        // 8. Status
-        statusCombo = new JComboBox<>(new String[] {
+    // Method membangun dropdown pilihan status pengerjaan tugas.
+    private JComboBox<String> createStatusComboBox() {
+        return new JComboBox<>(new String[] {
             Status.BELUM.getLabel(),
             Status.PROSES.getLabel(),
             Status.SELESAI.getLabel()
         });
-        formPanel.add(createRow("Status:", statusCombo));
-        formPanel.add(Box.createVerticalStrut(6));
+    }
 
-        // 9. Catatan
-        notesArea = new JTextArea(2, 25);
-        notesArea.setLineWrap(true);
-        notesArea.setWrapStyleWord(true);
-        formPanel.add(createRow("Catatan:", new JScrollPane(notesArea)));
-        formPanel.add(Box.createVerticalStrut(6));
+    // Method membungkus text area dengan word wrap dan scroll pane.
+    private JScrollPane createScrollableTextArea(JTextArea textArea) {
+        textArea.setLineWrap(true);
+        textArea.setWrapStyleWord(true);
+        return new JScrollPane(textArea);
+    }
 
-        // 10. Link Hasil
-        linkField = new JTextField(25);
-        formPanel.add(createRow("Link Hasil:", linkField));
-        formPanel.add(Box.createVerticalStrut(6));
+    // Method membuat satu baris form label dan komponen input.
+    private JPanel createFormRow(String labelText, JComponent field) {
+        JPanel rowPanel = new JPanel(new BorderLayout(8, 0));
+        JLabel label = new JLabel(labelText);
+        label.setPreferredSize(new Dimension(FORM_LABEL_WIDTH, 24));
+        rowPanel.add(label, BorderLayout.WEST);
+        rowPanel.add(field, BorderLayout.CENTER);
+        return rowPanel;
+    }
 
-        // 11. QC Checkbox
-        qcCheckBox = new JCheckBox("Quality Control (QC)");
-        formPanel.add(createRow("", qcCheckBox));
-
-        // Jika mode edit, isi nilai yang sudah ada
-        if (taskToEdit != null) {
-            titleField.setText(taskToEdit.getTitle());
-            divisionCombo.setSelectedItem(taskToEdit.getDivisionName());
-            descArea.setText(taskToEdit.getDescription());
-            picField.setText(TextUtil.joinPicsWithComma(taskToEdit.getPics()));
-            allPicsCheckBox.setSelected(taskToEdit.isAllPics());
-            if (taskToEdit.isAllPics()) {
-                picField.setEnabled(false);
-            }
-            if (taskToEdit.getPriority() == Priority.RENDAH) {
-                priorityCombo.setSelectedIndex(0);
-            } else if (taskToEdit.getPriority() == Priority.SEDANG) {
-                priorityCombo.setSelectedIndex(1);
-            } else {
-                priorityCombo.setSelectedIndex(2);
-            }
-            deadlineField.setText(TextUtil.formatDate(taskToEdit.getDeadline()));
-            if (taskToEdit.getStatus() == Status.BELUM) {
-                statusCombo.setSelectedIndex(0);
-            } else if (taskToEdit.getStatus() == Status.PROSES) {
-                statusCombo.setSelectedIndex(1);
-            } else {
-                statusCombo.setSelectedIndex(2);
-            }
-            notesArea.setText(taskToEdit.getNotes());
-            linkField.setText(taskToEdit.getResultLink());
-            qcCheckBox.setSelected(taskToEdit.isQualityChecked());
-        }
-
-        // Panel Tombol
+    // Method membangun panel tombol Simpan dan Batal.
+    private JPanel createButtonPanel() {
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         JButton saveButton = new JButton("Simpan");
         JButton cancelButton = new JButton("Batal");
@@ -198,112 +202,170 @@ public class TaskDialog extends JDialog {
 
         buttonPanel.add(saveButton);
         buttonPanel.add(cancelButton);
-
-        add(formPanel, BorderLayout.CENTER);
-        add(buttonPanel, BorderLayout.SOUTH);
+        return buttonPanel;
     }
 
-    private JPanel createRow(String labelText, JComponent field) {
-        JPanel row = new JPanel(new BorderLayout(8, 0));
-        JLabel label = new JLabel(labelText);
-        label.setPreferredSize(new Dimension(150, 24));
-        row.add(label, BorderLayout.WEST);
-        row.add(field, BorderLayout.CENTER);
-        return row;
+    // Method mengisi seluruh input form dengan data tugas saat mode ubah.
+    private void populateFormForEdit() {
+        titleTextField.setText(taskToEdit.getTitle());
+        divisionComboBox.setSelectedItem(taskToEdit.getDivisionName());
+        descriptionTextArea.setText(taskToEdit.getDescription());
+        picTextField.setText(TextUtil.joinPicsWithComma(taskToEdit.getPics()));
+        allPicsCheckBox.setSelected(taskToEdit.isAllPics());
+        picTextField.setEnabled(!taskToEdit.isAllPics());
+
+        selectPriority(taskToEdit.getPriority());
+        deadlineTextField.setText(TextUtil.formatDate(taskToEdit.getDeadline()));
+        selectStatus(taskToEdit.getStatus());
+
+        notesTextArea.setText(taskToEdit.getNotes());
+        resultLinkTextField.setText(taskToEdit.getResultLink());
+        qualityControlCheckBox.setSelected(taskToEdit.isQualityChecked());
     }
 
+    // Method memilih indeks dropdown prioritas sesuai enum Priority.
+    private void selectPriority(Priority priority) {
+        if (priority == Priority.RENDAH) {
+            priorityComboBox.setSelectedIndex(0);
+        } else if (priority == Priority.SEDANG) {
+            priorityComboBox.setSelectedIndex(1);
+        } else {
+            priorityComboBox.setSelectedIndex(2);
+        }
+    }
+
+    // Method memilih indeks dropdown status sesuai enum Status.
+    private void selectStatus(Status status) {
+        if (status == Status.BELUM) {
+            statusComboBox.setSelectedIndex(0);
+        } else if (status == Status.PROSES) {
+            statusComboBox.setSelectedIndex(1);
+        } else {
+            statusComboBox.setSelectedIndex(2);
+        }
+    }
+
+    // Method mengonversi pilihan dropdown menjadi enum Priority.
+    private Priority getSelectedPriority() {
+        int index = priorityComboBox.getSelectedIndex();
+        if (index == 0) {
+            return Priority.RENDAH;
+        } else if (index == 1) {
+            return Priority.SEDANG;
+        }
+        return Priority.TINGGI;
+    }
+
+    // Method mengonversi pilihan dropdown menjadi enum Status.
+    private Status getSelectedStatus() {
+        int index = statusComboBox.getSelectedIndex();
+        if (index == 0) {
+            return Status.BELUM;
+        } else if (index == 1) {
+            return Status.PROSES;
+        }
+        return Status.SELESAI;
+    }
+
+    // Method memvalidasi input dan menyimpan perubahan tugas.
     private void onSave() {
-        String title = titleField.getText().trim();
+        String title = titleTextField.getText().trim();
         if (title.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Judul tugas tidak boleh kosong.", "Validasi", JOptionPane.WARNING_MESSAGE);
+            showValidationWarning("Judul tugas tidak boleh kosong.");
             return;
         }
 
-        String divName = (String) divisionCombo.getSelectedItem();
-        if (divName == null || divName.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Pilih divisi untuk tugas ini.", "Validasi", JOptionPane.WARNING_MESSAGE);
+        String divisionName = (String) divisionComboBox.getSelectedItem();
+        if (divisionName == null || divisionName.isEmpty()) {
+            showValidationWarning("Pilih divisi untuk tugas ini.");
             return;
         }
 
         boolean allPics = allPicsCheckBox.isSelected();
-        Set<String> pics = TextUtil.splitPicsToSet(picField.getText());
+        Set<String> pics = TextUtil.splitPicsToSet(picTextField.getText());
         if (!allPics && pics.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "PIC tidak boleh kosong jika opsi Semua tidak dicentang.", "Validasi", JOptionPane.WARNING_MESSAGE);
+            showValidationWarning("PIC tidak boleh kosong jika opsi Semua tidak dicentang.");
             return;
         }
 
         LocalDate deadline;
         try {
-            deadline = TextUtil.parseDate(deadlineField.getText());
+            deadline = TextUtil.parseDate(deadlineTextField.getText());
         } catch (InvalidDataException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Validasi", JOptionPane.WARNING_MESSAGE);
+            showValidationWarning(ex.getMessage());
             return;
         }
 
-        Priority priority;
-        int pIdx = priorityCombo.getSelectedIndex();
-        if (pIdx == 0) {
-            priority = Priority.RENDAH;
-        } else if (pIdx == 1) {
-            priority = Priority.SEDANG;
-        } else {
-            priority = Priority.TINGGI;
-        }
-
-        Status status;
-        int sIdx = statusCombo.getSelectedIndex();
-        if (sIdx == 0) {
-            status = Status.BELUM;
-        } else if (sIdx == 1) {
-            status = Status.PROSES;
-        } else {
-            status = Status.SELESAI;
-        }
+        Priority priority = getSelectedPriority();
+        Status status = getSelectedStatus();
 
         try {
             if (taskToEdit == null) {
-                // Tambah tugas baru
-                Division targetDiv = event.findDivision(divName);
-                Task newTask = new Task(title, targetDiv.getName(), priority, deadline);
-                newTask.setDescription(descArea.getText().trim());
-                newTask.setPics(pics);
-                newTask.setAllPics(allPics);
-                newTask.setStatus(status);
-                newTask.setNotes(notesArea.getText().trim());
-                newTask.setResultLink(linkField.getText().trim());
-                newTask.setQualityChecked(qcCheckBox.isSelected());
-                targetDiv.addTask(newTask);
+                createNewTask(title, divisionName, pics, allPics, priority, deadline, status);
             } else {
-                // Ubah tugas yang sudah ada
-                String oldDivName = taskToEdit.getDivisionName();
-                taskToEdit.setTitle(title);
-                taskToEdit.setDescription(descArea.getText().trim());
-                taskToEdit.setPics(pics);
-                taskToEdit.setAllPics(allPics);
-                taskToEdit.setPriority(priority);
-                taskToEdit.setDeadline(deadline);
-                taskToEdit.setStatus(status);
-                taskToEdit.setNotes(notesArea.getText().trim());
-                taskToEdit.setResultLink(linkField.getText().trim());
-                taskToEdit.setQualityChecked(qcCheckBox.isSelected());
-
-                // Jika divisi berubah, pindahkan tugas ke divisi baru
-                if (!oldDivName.equalsIgnoreCase(divName)) {
-                    Division oldDiv = event.findDivision(oldDivName);
-                    Division newDiv = event.findDivision(divName);
-                    oldDiv.removeTask(taskToEdit);
-                    newDiv.addTask(taskToEdit);
-                }
+                updateExistingTask(title, divisionName, pics, allPics, priority, deadline, status);
             }
             confirmed = true;
             dispose();
         } catch (InvalidDataException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Kesalahan", JOptionPane.ERROR_MESSAGE);
+            showErrorDialog(ex.getMessage());
         } catch (DataNotFoundException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Kesalahan", JOptionPane.ERROR_MESSAGE);
+            showErrorDialog(ex.getMessage());
         }
     }
 
+    // Method membuat objek tugas baru dan memasukkannya ke divisi tujuan.
+    private void createNewTask(
+            String title, String divisionName, Set<String> pics, boolean allPics,
+            Priority priority, LocalDate deadline, Status status)
+            throws InvalidDataException, DataNotFoundException {
+        Division targetDivision = event.findDivision(divisionName);
+        Task newTask = new Task(title, targetDivision.getName(), priority, deadline);
+        applyOptionalTaskFields(newTask, pics, allPics, status);
+        targetDivision.addTask(newTask);
+    }
+
+    // Method memperbarui data tugas yang sudah ada dan memindahkannya jika divisi berubah.
+    private void updateExistingTask(
+            String title, String divisionName, Set<String> pics, boolean allPics,
+            Priority priority, LocalDate deadline, Status status)
+            throws InvalidDataException, DataNotFoundException {
+        String oldDivisionName = taskToEdit.getDivisionName();
+        taskToEdit.setTitle(title);
+        taskToEdit.setPriority(priority);
+        taskToEdit.setDeadline(deadline);
+        applyOptionalTaskFields(taskToEdit, pics, allPics, status);
+
+        if (!oldDivisionName.equalsIgnoreCase(divisionName)) {
+            Division oldDivision = event.findDivision(oldDivisionName);
+            Division newDivision = event.findDivision(divisionName);
+            oldDivision.removeTask(taskToEdit);
+            newDivision.addTask(taskToEdit);
+        }
+    }
+
+    // Method mengisi atribut tambahan tugas dari komponen form.
+    private void applyOptionalTaskFields(Task task, Set<String> pics, boolean allPics, Status status) {
+        task.setDescription(descriptionTextArea.getText().trim());
+        task.setPics(pics);
+        task.setAllPics(allPics);
+        task.setStatus(status);
+        task.setNotes(notesTextArea.getText().trim());
+        task.setResultLink(resultLinkTextField.getText().trim());
+        task.setQualityChecked(qualityControlCheckBox.isSelected());
+    }
+
+    // Method menampilkan dialog peringatan validasi input.
+    private void showValidationWarning(String message) {
+        JOptionPane.showMessageDialog(this, message, "Validasi", JOptionPane.WARNING_MESSAGE);
+    }
+
+    // Method menampilkan dialog kesalahan saat penyimpanan gagal.
+    private void showErrorDialog(String message) {
+        JOptionPane.showMessageDialog(this, message, "Kesalahan", JOptionPane.ERROR_MESSAGE);
+    }
+
+    // Method mengecek apakah pengguna menekan tombol Simpan.
     public boolean isConfirmed() {
         return confirmed;
     }
