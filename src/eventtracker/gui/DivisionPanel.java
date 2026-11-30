@@ -1,5 +1,11 @@
 package eventtracker.gui;
 
+import eventtracker.exception.DataNotFoundException;
+import eventtracker.exception.InvalidDataException;
+import eventtracker.model.Division;
+import eventtracker.model.Event;
+import eventtracker.model.Member;
+import eventtracker.model.Position;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
@@ -17,105 +23,120 @@ import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
-import eventtracker.exception.DataNotFoundException;
-import eventtracker.exception.InvalidDataException;
-import eventtracker.model.Division;
-import eventtracker.model.Event;
-import eventtracker.model.Member;
-import eventtracker.model.Position;
 
+// Panel untuk mengelola daftar divisi dan daftar anggota panitia event.
 public class DivisionPanel extends RefreshablePanel {
+    private static final String[] DIVISION_COLUMNS = new String[] {
+        "No", "Nama Divisi", "Ketua Divisi", "Jumlah Tugas", "Progres"
+    };
+    private static final int[] DIVISION_COLUMN_WIDTHS = new int[] {
+        35, 120, 120, 90, 70
+    };
+    private static final String[] MEMBER_COLUMNS = new String[] {
+        "No", "Nama", "Jabatan", "Divisi"
+    };
+    private static final int[] MEMBER_COLUMN_WIDTHS = new int[] {
+        35, 130, 100, 110
+    };
+
     private JTable divisionTable;
-    private DefaultTableModel divisionModel;
-    private JButton addDivButton;
-    private JButton editDivButton;
-    private JButton deleteDivButton;
+    private DefaultTableModel divisionTableModel;
+    private JButton addDivisionButton;
+    private JButton editDivisionButton;
+    private JButton deleteDivisionButton;
 
     private JTable memberTable;
-    private DefaultTableModel memberModel;
+    private DefaultTableModel memberTableModel;
     private JButton addMemberButton;
     private JButton deleteMemberButton;
 
+    // Constructor inisialisasi panel divisi dan anggota.
     public DivisionPanel(MainFrame frame) {
         super(frame);
         initComponents();
     }
 
+    // Method menyusun tata letak panel kiri (divisi) dan kanan (anggota).
     private void initComponents() {
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-        // 1. Panel Divisi (Kiri)
-        JPanel divPanel = new JPanel(new BorderLayout(5, 5));
-        divPanel.setBorder(BorderFactory.createTitledBorder("Daftar Divisi"));
+        JSplitPane splitPane = new JSplitPane(
+                JSplitPane.HORIZONTAL_SPLIT,
+                createDivisionSection(),
+                createMemberSection());
+        splitPane.setResizeWeight(0.5);
 
-        String[] divCols = new String[] { "No", "Nama Divisi", "Ketua Divisi", "Jumlah Tugas", "Progres" };
-        divisionModel = new DefaultTableModel(divCols, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        divisionTable = new JTable(divisionModel);
+        add(splitPane, BorderLayout.CENTER);
+    }
+
+    // Method membangun bagian daftar divisi beserta tombol aksinya.
+    private JPanel createDivisionSection() {
+        JPanel divisionSectionPanel = new JPanel(new BorderLayout(5, 5));
+        divisionSectionPanel.setBorder(BorderFactory.createTitledBorder("Daftar Divisi"));
+
+        divisionTableModel = createReadOnlyTableModel(DIVISION_COLUMNS);
+        divisionTable = new JTable(divisionTableModel);
         divisionTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        divisionTable.getColumnModel().getColumn(0).setPreferredWidth(35);
-        divisionTable.getColumnModel().getColumn(1).setPreferredWidth(120);
-        divisionTable.getColumnModel().getColumn(2).setPreferredWidth(120);
-        divisionTable.getColumnModel().getColumn(3).setPreferredWidth(90);
-        divisionTable.getColumnModel().getColumn(4).setPreferredWidth(70);
+        configureTableColumnWidths(divisionTable, DIVISION_COLUMN_WIDTHS);
 
-        JPanel divButtonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
-        addDivButton = new JButton("Tambah Divisi");
-        editDivButton = new JButton("Ubah Divisi");
-        deleteDivButton = new JButton("Hapus Divisi");
+        divisionSectionPanel.add(new JScrollPane(divisionTable), BorderLayout.CENTER);
+        divisionSectionPanel.add(createDivisionButtonPanel(), BorderLayout.SOUTH);
+        return divisionSectionPanel;
+    }
 
-        addDivButton.addActionListener(new ActionListener() {
+    // Method membangun panel tombol aksi untuk pengelolaan divisi.
+    private JPanel createDivisionButtonPanel() {
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
+        addDivisionButton = new JButton("Tambah Divisi");
+        editDivisionButton = new JButton("Ubah Divisi");
+        deleteDivisionButton = new JButton("Hapus Divisi");
+
+        addDivisionButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 onAddDivision();
             }
         });
 
-        editDivButton.addActionListener(new ActionListener() {
+        editDivisionButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 onEditDivision();
             }
         });
 
-        deleteDivButton.addActionListener(new ActionListener() {
+        deleteDivisionButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 onDeleteDivision();
             }
         });
 
-        divButtonPanel.add(addDivButton);
-        divButtonPanel.add(editDivButton);
-        divButtonPanel.add(deleteDivButton);
+        buttonPanel.add(addDivisionButton);
+        buttonPanel.add(editDivisionButton);
+        buttonPanel.add(deleteDivisionButton);
+        return buttonPanel;
+    }
 
-        divPanel.add(new JScrollPane(divisionTable), BorderLayout.CENTER);
-        divPanel.add(divButtonPanel, BorderLayout.SOUTH);
+    // Method membangun bagian daftar anggota beserta tombol aksinya.
+    private JPanel createMemberSection() {
+        JPanel memberSectionPanel = new JPanel(new BorderLayout(5, 5));
+        memberSectionPanel.setBorder(BorderFactory.createTitledBorder("Daftar Anggota"));
 
-        // 2. Panel Anggota (Kanan)
-        JPanel memberPanel = new JPanel(new BorderLayout(5, 5));
-        memberPanel.setBorder(BorderFactory.createTitledBorder("Daftar Anggota"));
-
-        String[] memCols = new String[] { "No", "Nama", "Jabatan", "Divisi" };
-        memberModel = new DefaultTableModel(memCols, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        memberTable = new JTable(memberModel);
+        memberTableModel = createReadOnlyTableModel(MEMBER_COLUMNS);
+        memberTable = new JTable(memberTableModel);
         memberTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        memberTable.getColumnModel().getColumn(0).setPreferredWidth(35);
-        memberTable.getColumnModel().getColumn(1).setPreferredWidth(130);
-        memberTable.getColumnModel().getColumn(2).setPreferredWidth(100);
-        memberTable.getColumnModel().getColumn(3).setPreferredWidth(110);
+        configureTableColumnWidths(memberTable, MEMBER_COLUMN_WIDTHS);
 
-        JPanel memberButtonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
+        memberSectionPanel.add(new JScrollPane(memberTable), BorderLayout.CENTER);
+        memberSectionPanel.add(createMemberButtonPanel(), BorderLayout.SOUTH);
+        return memberSectionPanel;
+    }
+
+    // Method membangun panel tombol aksi untuk pengelolaan anggota.
+    private JPanel createMemberButtonPanel() {
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
         addMemberButton = new JButton("Tambah Anggota");
         deleteMemberButton = new JButton("Hapus Anggota");
 
@@ -133,85 +154,97 @@ public class DivisionPanel extends RefreshablePanel {
             }
         });
 
-        memberButtonPanel.add(addMemberButton);
-        memberButtonPanel.add(deleteMemberButton);
-
-        memberPanel.add(new JScrollPane(memberTable), BorderLayout.CENTER);
-        memberPanel.add(memberButtonPanel, BorderLayout.SOUTH);
-
-        // Gabungkan keduanya dengan SplitPane
-        JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, divPanel, memberPanel);
-        splitPane.setResizeWeight(0.5);
-
-        add(splitPane, BorderLayout.CENTER);
+        buttonPanel.add(addMemberButton);
+        buttonPanel.add(deleteMemberButton);
+        return buttonPanel;
     }
 
+    // Method mengosongkan tabel divisi dan anggota saat belum ada event.
     @Override
-    public void refresh() {
-        Event event = frame.getEvent();
+    protected void resetDisplay() {
+        divisionTableModel.setRowCount(0);
+        memberTableModel.setRowCount(0);
+    }
 
-        // Isi ulang tabel divisi
-        divisionModel.setRowCount(0);
-        if (event != null) {
-            for (int i = 0; i < event.getDivisionCount(); i++) {
-                Division d = event.getDivision(i);
-                Object[] row = new Object[] {
-                    (i + 1),
-                    d.getName(),
-                    d.getHeadName().isEmpty() ? "-" : d.getHeadName(),
-                    d.getTaskCount(),
-                    d.getProgress() + "%"
-                };
-                divisionModel.addRow(row);
-            }
+    // Method mengisi ulang tabel divisi dan tabel anggota dari event aktif.
+    @Override
+    protected void refreshContent(Event event) {
+        refreshDivisionTable(event);
+        refreshMemberTable(event);
+    }
+
+    // Method memperbarui isi tabel divisi.
+    private void refreshDivisionTable(Event event) {
+        divisionTableModel.setRowCount(0);
+        for (int i = 0; i < event.getDivisionCount(); i++) {
+            Division division = event.getDivision(i);
+            Object[] row = new Object[] {
+                (i + 1),
+                division.getName(),
+                division.getHeadName().isEmpty() ? "-" : division.getHeadName(),
+                division.getTaskCount(),
+                division.getProgress() + "%"
+            };
+            divisionTableModel.addRow(row);
         }
+    }
 
-        // Isi ulang tabel anggota
-        memberModel.setRowCount(0);
-        if (event != null) {
-            for (int i = 0; i < event.getMemberCount(); i++) {
-                Member m = event.getMember(i);
-                Object[] row = new Object[] {
-                    (i + 1),
-                    m.getName(),
-                    m.getPosition().getLabel(),
-                    m.getDivisionName().isEmpty() ? "-" : m.getDivisionName()
-                };
-                memberModel.addRow(row);
-            }
+    // Method memperbarui isi tabel anggota.
+    private void refreshMemberTable(Event event) {
+        memberTableModel.setRowCount(0);
+        for (int i = 0; i < event.getMemberCount(); i++) {
+            Member member = event.getMember(i);
+            Object[] row = new Object[] {
+                (i + 1),
+                member.getName(),
+                member.getPosition().getLabel(),
+                member.getDivisionName().isEmpty() ? "-" : member.getDivisionName()
+            };
+            memberTableModel.addRow(row);
         }
+    }
 
-        // Hak akses kelola event
-        boolean canManage = frame.canManage();
-        addDivButton.setEnabled(canManage);
-        editDivButton.setEnabled(canManage);
-        deleteDivButton.setEnabled(canManage);
+    // Method mengatur status tombol sesuai hak akses pengguna aktif.
+    @Override
+    protected void updateButtonStates() {
+        boolean canManage = frame.getEvent() != null && frame.canManage();
+        addDivisionButton.setEnabled(canManage);
+        editDivisionButton.setEnabled(canManage);
+        deleteDivisionButton.setEnabled(canManage);
         addMemberButton.setEnabled(canManage);
         deleteMemberButton.setEnabled(canManage);
     }
 
+    // Method membangun form dialog tambah/ubah divisi.
+    private JPanel createDivisionFormPanel(JTextField nameTextField, JTextField headTextField, String headLabel) {
+        JPanel formPanel = new JPanel(new GridLayout(2, 2, 6, 6));
+        formPanel.add(new JLabel("Nama Divisi:"));
+        formPanel.add(nameTextField);
+        formPanel.add(new JLabel(headLabel));
+        formPanel.add(headTextField);
+        return formPanel;
+    }
+
+    // Method menangani aksi tambah divisi baru.
     private void onAddDivision() {
-        if (!frame.canManage()) {
+        Event event = frame.getEvent();
+        if (event == null || !frame.canManage()) {
             frame.showError("Anda tidak memiliki hak akses untuk mengelola divisi.");
             return;
         }
 
-        JTextField nameField = new JTextField(15);
-        JTextField headField = new JTextField(15);
+        JTextField nameTextField = new JTextField(15);
+        JTextField headTextField = new JTextField(15);
+        JPanel formPanel = createDivisionFormPanel(nameTextField, headTextField, "Ketua Divisi (opsional):");
 
-        JPanel panel = new JPanel(new GridLayout(2, 2, 6, 6));
-        panel.add(new JLabel("Nama Divisi:"));
-        panel.add(nameField);
-        panel.add(new JLabel("Ketua Divisi (opsional):"));
-        panel.add(headField);
+        int result = JOptionPane.showConfirmDialog(
+                frame, formPanel, "Tambah Divisi Baru",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
 
-        int result = JOptionPane.showConfirmDialog(frame, panel, "Tambah Divisi Baru", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (result == JOptionPane.OK_OPTION) {
-            String name = nameField.getText().trim();
-            String head = headField.getText().trim();
             try {
-                Division d = new Division(name, head);
-                frame.getEvent().addDivision(d);
+                Division newDivision = new Division(nameTextField.getText().trim(), headTextField.getText().trim());
+                event.addDivision(newDivision);
                 frame.dataChanged();
             } catch (InvalidDataException ex) {
                 frame.showError(ex.getMessage());
@@ -219,62 +252,48 @@ public class DivisionPanel extends RefreshablePanel {
         }
     }
 
+    // Method menangani aksi ubah data divisi terpilih.
     private void onEditDivision() {
-        if (!frame.canManage()) {
+        Event event = frame.getEvent();
+        if (event == null || !frame.canManage()) {
             frame.showError("Anda tidak memiliki hak akses untuk mengelola divisi.");
             return;
         }
 
-        int row = divisionTable.getSelectedRow();
-        if (row < 0) {
+        int selectedRow = divisionTable.getSelectedRow();
+        if (selectedRow < 0) {
             frame.showError("Pilih baris dulu.");
             return;
         }
 
-        Division div = frame.getEvent().getDivision(row);
-        String oldName = div.getName();
+        Division division = event.getDivision(selectedRow);
+        String oldName = division.getName();
 
-        JTextField nameField = new JTextField(div.getName(), 15);
-        JTextField headField = new JTextField(div.getHeadName(), 15);
+        JTextField nameTextField = new JTextField(division.getName(), 15);
+        JTextField headTextField = new JTextField(division.getHeadName(), 15);
+        JPanel formPanel = createDivisionFormPanel(nameTextField, headTextField, "Ketua Divisi:");
 
-        JPanel panel = new JPanel(new GridLayout(2, 2, 6, 6));
-        panel.add(new JLabel("Nama Divisi:"));
-        panel.add(nameField);
-        panel.add(new JLabel("Ketua Divisi:"));
-        panel.add(headField);
+        int result = JOptionPane.showConfirmDialog(
+                frame, formPanel, "Ubah Divisi",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
 
-        int result = JOptionPane.showConfirmDialog(frame, panel, "Ubah Divisi", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (result == JOptionPane.OK_OPTION) {
-            String newName = nameField.getText().trim();
-            String newHead = headField.getText().trim();
+            String newName = nameTextField.getText().trim();
+            String newHead = headTextField.getText().trim();
 
             if (newName.isEmpty()) {
                 frame.showError("Nama divisi tidak boleh kosong.");
                 return;
             }
-
-            // Periksa nama kembar jika nama diubah
-            if (!newName.equalsIgnoreCase(oldName)) {
-                for (int i = 0; i < frame.getEvent().getDivisionCount(); i++) {
-                    if (frame.getEvent().getDivision(i).getName().equalsIgnoreCase(newName)) {
-                        frame.showError("Divisi dengan nama \"" + newName + "\" sudah ada.");
-                        return;
-                    }
-                }
+            if (!newName.equalsIgnoreCase(oldName) && isDuplicateDivisionName(event, newName)) {
+                frame.showError("Divisi dengan nama \"" + newName + "\" sudah ada.");
+                return;
             }
 
             try {
-                div.setName(newName);
-                div.setHeadName(newHead);
-
-                // Perbarui juga divisi pada anggota yang berada di divisi lama
-                for (int i = 0; i < frame.getEvent().getMemberCount(); i++) {
-                    Member m = frame.getEvent().getMember(i);
-                    if (m.getDivisionName().equalsIgnoreCase(oldName)) {
-                        m.setDivisionName(newName);
-                    }
-                }
-
+                division.setName(newName);
+                division.setHeadName(newHead);
+                updateMemberDivisionNames(event, oldName, newName);
                 frame.dataChanged();
             } catch (InvalidDataException ex) {
                 frame.showError(ex.getMessage());
@@ -282,29 +301,51 @@ public class DivisionPanel extends RefreshablePanel {
         }
     }
 
+    // Method mengecek apakah nama divisi baru sudah digunakan divisi lain.
+    private boolean isDuplicateDivisionName(Event event, String candidateName) {
+        for (int i = 0; i < event.getDivisionCount(); i++) {
+            if (event.getDivision(i).getName().equalsIgnoreCase(candidateName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Method menyinkronkan nama divisi pada anggota saat nama divisi diubah.
+    private void updateMemberDivisionNames(Event event, String oldName, String newName) {
+        for (int i = 0; i < event.getMemberCount(); i++) {
+            Member member = event.getMember(i);
+            if (member.getDivisionName().equalsIgnoreCase(oldName)) {
+                member.setDivisionName(newName);
+            }
+        }
+    }
+
+    // Method menangani aksi hapus divisi terpilih.
     private void onDeleteDivision() {
-        if (!frame.canManage()) {
+        Event event = frame.getEvent();
+        if (event == null || !frame.canManage()) {
             frame.showError("Anda tidak memiliki hak akses untuk mengelola divisi.");
             return;
         }
 
-        int row = divisionTable.getSelectedRow();
-        if (row < 0) {
+        int selectedRow = divisionTable.getSelectedRow();
+        if (selectedRow < 0) {
             frame.showError("Pilih baris dulu.");
             return;
         }
 
-        Division div = frame.getEvent().getDivision(row);
+        Division division = event.getDivision(selectedRow);
         int choice = JOptionPane.showConfirmDialog(frame,
-                "Menghapus divisi \"" + div.getName() + "\" akan menghapus seluruh tugas di dalamnya ("
-                + div.getTaskCount() + " tugas).\nAnggota pada divisi ini akan dikosongkan divisinya.\nApakah Anda yakin ingin melanjutkan?",
+                "Menghapus divisi \"" + division.getName() + "\" akan menghapus seluruh tugas di dalamnya ("
+                + division.getTaskCount() + " tugas).\nAnggota pada divisi ini akan dikosongkan divisinya.\nApakah Anda yakin ingin melanjutkan?",
                 "Konfirmasi Hapus Divisi",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE);
 
         if (choice == JOptionPane.YES_OPTION) {
             try {
-                frame.getEvent().removeDivision(div);
+                event.removeDivision(division);
                 frame.dataChanged();
             } catch (DataNotFoundException ex) {
                 frame.showError(ex.getMessage());
@@ -312,72 +353,57 @@ public class DivisionPanel extends RefreshablePanel {
         }
     }
 
+    // Method menangani aksi tambah anggota baru.
     private void onAddMember() {
-        if (!frame.canManage()) {
+        Event event = frame.getEvent();
+        if (event == null || !frame.canManage()) {
             frame.showError("Anda tidak memiliki hak akses untuk mengelola anggota.");
             return;
         }
 
-        Event event = frame.getEvent();
-        JTextField nameField = new JTextField(15);
+        Position[] positions = Position.values();
+        JTextField nameTextField = new JTextField(15);
+        final JComboBox<String> positionComboBox = new JComboBox<>(buildPositionLabels(positions));
+        final JComboBox<String> divisionComboBox = new JComboBox<>(buildDivisionChoices(event));
 
-        Position[] positions = new Position[] {
-            Position.KETUA,
-            Position.WAKIL,
-            Position.SEKRETARIS,
-            Position.BENDAHARA,
-            Position.KETUA_DIVISI,
-            Position.ANGGOTA
-        };
-        String[] posLabels = new String[positions.length];
-        for (int i = 0; i < positions.length; i++) {
-            posLabels[i] = positions[i].getLabel();
-        }
-        JComboBox<String> posCombo = new JComboBox<>(posLabels);
-
-        // Pilihan divisi: "-" untuk umum / koordinator, dan daftar divisi
-        String[] divChoices = new String[event.getDivisionCount() + 1];
-        divChoices[0] = "-";
-        for (int i = 0; i < event.getDivisionCount(); i++) {
-            divChoices[i + 1] = event.getDivision(i).getName();
-        }
-        JComboBox<String> divCombo = new JComboBox<>(divChoices);
-
-        // Jika jabatan koordinator dipilih, default divisi "-"
-        posCombo.addActionListener(new ActionListener() {
+        // Jika jabatan koordinator dipilih, divisi dikunci ke "-".
+        positionComboBox.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                int idx = posCombo.getSelectedIndex();
+                int idx = positionComboBox.getSelectedIndex();
                 if (idx >= 0 && idx <= 3) {
-                    divCombo.setSelectedIndex(0);
-                    divCombo.setEnabled(false);
+                    divisionComboBox.setSelectedIndex(0);
+                    divisionComboBox.setEnabled(false);
                 } else {
-                    divCombo.setEnabled(true);
+                    divisionComboBox.setEnabled(true);
                 }
             }
         });
-        posCombo.setSelectedIndex(5); // Default ANGGOTA
+        positionComboBox.setSelectedIndex(5); // Default ANGGOTA
 
-        JPanel panel = new JPanel(new GridLayout(3, 2, 6, 6));
-        panel.add(new JLabel("Nama Anggota:"));
-        panel.add(nameField);
-        panel.add(new JLabel("Jabatan:"));
-        panel.add(posCombo);
-        panel.add(new JLabel("Divisi:"));
-        panel.add(divCombo);
+        JPanel formPanel = new JPanel(new GridLayout(3, 2, 6, 6));
+        formPanel.add(new JLabel("Nama Anggota:"));
+        formPanel.add(nameTextField);
+        formPanel.add(new JLabel("Jabatan:"));
+        formPanel.add(positionComboBox);
+        formPanel.add(new JLabel("Divisi:"));
+        formPanel.add(divisionComboBox);
 
-        int result = JOptionPane.showConfirmDialog(frame, panel, "Tambah Anggota", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        int result = JOptionPane.showConfirmDialog(
+                frame, formPanel, "Tambah Anggota",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+
         if (result == JOptionPane.OK_OPTION) {
-            String name = nameField.getText().trim();
-            Position pos = positions[posCombo.getSelectedIndex()];
-            String div = (String) divCombo.getSelectedItem();
-            if ("-".equals(div)) {
-                div = "";
+            String name = nameTextField.getText().trim();
+            Position selectedPosition = positions[positionComboBox.getSelectedIndex()];
+            String selectedDivision = (String) divisionComboBox.getSelectedItem();
+            if ("-".equals(selectedDivision)) {
+                selectedDivision = "";
             }
 
             try {
-                Member m = Member.create(name, pos, div);
-                event.addMember(m);
+                Member member = Member.create(name, selectedPosition, selectedDivision);
+                event.addMember(member);
                 frame.dataChanged();
             } catch (InvalidDataException ex) {
                 frame.showError(ex.getMessage());
@@ -385,28 +411,49 @@ public class DivisionPanel extends RefreshablePanel {
         }
     }
 
+    // Method menyusun array label jabatan dari enum Position.
+    private String[] buildPositionLabels(Position[] positions) {
+        String[] labels = new String[positions.length];
+        for (int i = 0; i < positions.length; i++) {
+            labels[i] = positions[i].getLabel();
+        }
+        return labels;
+    }
+
+    // Method menyusun pilihan divisi untuk dialog tambah anggota.
+    private String[] buildDivisionChoices(Event event) {
+        String[] choices = new String[event.getDivisionCount() + 1];
+        choices[0] = "-";
+        for (int i = 0; i < event.getDivisionCount(); i++) {
+            choices[i + 1] = event.getDivision(i).getName();
+        }
+        return choices;
+    }
+
+    // Method menangani aksi hapus anggota terpilih.
     private void onDeleteMember() {
-        if (!frame.canManage()) {
+        Event event = frame.getEvent();
+        if (event == null || !frame.canManage()) {
             frame.showError("Anda tidak memiliki hak akses untuk mengelola anggota.");
             return;
         }
 
-        int row = memberTable.getSelectedRow();
-        if (row < 0) {
+        int selectedRow = memberTable.getSelectedRow();
+        if (selectedRow < 0) {
             frame.showError("Pilih baris dulu.");
             return;
         }
 
-        Member m = frame.getEvent().getMember(row);
+        Member member = event.getMember(selectedRow);
         int choice = JOptionPane.showConfirmDialog(frame,
-                "Apakah Anda yakin ingin menghapus anggota \"" + m.getName() + "\"?",
+                "Apakah Anda yakin ingin menghapus anggota \"" + member.getName() + "\"?",
                 "Konfirmasi Hapus Anggota",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.QUESTION_MESSAGE);
 
         if (choice == JOptionPane.YES_OPTION) {
             try {
-                frame.getEvent().removeMember(m);
+                event.removeMember(member);
                 frame.dataChanged();
             } catch (DataNotFoundException ex) {
                 frame.showError(ex.getMessage());

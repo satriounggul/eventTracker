@@ -1,5 +1,12 @@
 package eventtracker.gui;
 
+import eventtracker.exception.DataNotFoundException;
+import eventtracker.io.TextUtil;
+import eventtracker.model.Division;
+import eventtracker.model.Event;
+import eventtracker.model.Member;
+import eventtracker.model.Status;
+import eventtracker.model.Task;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.event.ActionEvent;
@@ -21,96 +28,110 @@ import javax.swing.ListSelectionModel;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
 import javax.swing.table.DefaultTableModel;
-import eventtracker.exception.DataNotFoundException;
-import eventtracker.io.TextUtil;
-import eventtracker.model.Division;
-import eventtracker.model.Event;
-import eventtracker.model.Member;
-import eventtracker.model.Status;
-import eventtracker.model.Task;
 
+// Panel untuk memfilter, mencari, dan mengelola daftar tugas seluruh divisi.
 public class TaskPanel extends RefreshablePanel {
-    private JComboBox<String> divisionFilterCombo;
-    private JComboBox<String> statusFilterCombo;
-    private JTextField searchField;
-    private JTable taskTable;
-    private DefaultTableModel tableModel;
+    private static final String ALL_DIVISIONS_ITEM = "Semua Divisi";
+    private static final String ALL_STATUS_ITEM = "Semua Status";
+    private static final String[] TASK_COLUMNS = new String[] {
+        "No", "Judul", "Divisi", "PIC", "Prioritas", "Deadline", "Status", "QC"
+    };
+    private static final int[] TASK_COLUMN_WIDTHS = new int[] {
+        40, 200, 100, 150, 80, 90, 80, 50
+    };
 
-    private JButton addButton;
-    private JButton editButton;
-    private JButton deleteButton;
+    private JComboBox<String> divisionFilterComboBox;
+    private JComboBox<String> statusFilterComboBox;
+    private JTextField searchTextField;
+    private JButton resetFilterButton;
+    private boolean updatingFilterComboBox;
+
+    private JTable taskTable;
+    private DefaultTableModel taskTableModel;
+
+    private JButton addTaskButton;
+    private JButton editTaskButton;
+    private JButton deleteTaskButton;
     private JButton markDoneButton;
 
     private List<Task> displayedTasks;
 
+    // Constructor inisialisasi panel daftar tugas.
     public TaskPanel(MainFrame frame) {
         super(frame);
         displayedTasks = new ArrayList<>();
+        updatingFilterComboBox = false;
         initComponents();
     }
 
+    // Method menyusun tata letak panel filter, tabel tugas, dan tombol aksi.
     private void initComponents() {
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-        // Panel Filter Bagian Atas
+        add(createFilterPanel(), BorderLayout.NORTH);
+        add(createTaskTableSection(), BorderLayout.CENTER);
+        add(createActionButtonPanel(), BorderLayout.SOUTH);
+    }
+
+    // Method membangun panel filter divisi, status, dan pencarian teks.
+    private JPanel createFilterPanel() {
         JPanel filterPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 5));
         filterPanel.setBorder(BorderFactory.createTitledBorder("Filter dan Pencarian"));
 
-        filterPanel.add(new JLabel("Divisi:"));
-        divisionFilterCombo = new JComboBox<>(new String[] { "Semua Divisi" });
-        divisionFilterCombo.addActionListener(new ActionListener() {
+        divisionFilterComboBox = new JComboBox<>(new String[] { ALL_DIVISIONS_ITEM });
+        divisionFilterComboBox.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                if (!updatingFilterComboBox) {
+                    applyFilter();
+                }
+            }
+        });
+
+        statusFilterComboBox = new JComboBox<>(new String[] {
+            ALL_STATUS_ITEM, "Belum", "Proses", "Selesai", "Terlambat"
+        });
+        statusFilterComboBox.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 applyFilter();
             }
         });
-        filterPanel.add(divisionFilterCombo);
 
-        filterPanel.add(new JLabel("Status:"));
-        statusFilterCombo = new JComboBox<>(new String[] { "Semua Status", "Belum", "Proses", "Selesai", "Terlambat" });
-        statusFilterCombo.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                applyFilter();
-            }
-        });
-        filterPanel.add(statusFilterCombo);
-
-        filterPanel.add(new JLabel("Cari:"));
-        searchField = new JTextField(15);
-        searchField.addKeyListener(new KeyAdapter() {
+        searchTextField = new JTextField(15);
+        searchTextField.addKeyListener(new KeyAdapter() {
             @Override
             public void keyReleased(KeyEvent e) {
                 applyFilter();
             }
         });
-        filterPanel.add(searchField);
 
-        JButton clearFilterButton = new JButton("Reset");
-        clearFilterButton.addActionListener(new ActionListener() {
+        resetFilterButton = new JButton("Reset");
+        resetFilterButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                divisionFilterCombo.setSelectedIndex(0);
-                statusFilterCombo.setSelectedIndex(0);
-                searchField.setText("");
-                applyFilter();
+                resetFilters();
             }
         });
-        filterPanel.add(clearFilterButton);
 
-        // Tabel Tugas
-        String[] columnNames = new String[] {
-            "No", "Judul", "Divisi", "PIC", "Prioritas", "Deadline", "Status", "QC"
-        };
-        tableModel = new DefaultTableModel(columnNames, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        taskTable = new JTable(tableModel);
+        filterPanel.add(new JLabel("Divisi:"));
+        filterPanel.add(divisionFilterComboBox);
+        filterPanel.add(new JLabel("Status:"));
+        filterPanel.add(statusFilterComboBox);
+        filterPanel.add(new JLabel("Cari:"));
+        filterPanel.add(searchTextField);
+        filterPanel.add(resetFilterButton);
+        return filterPanel;
+    }
+
+    // Method membangun tabel daftar tugas beserta scroll pane.
+    private JScrollPane createTaskTableSection() {
+        taskTableModel = createReadOnlyTableModel(TASK_COLUMNS);
+        taskTable = new JTable(taskTableModel);
         taskTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        configureTableColumnWidths(taskTable, TASK_COLUMN_WIDTHS);
+
         taskTable.getSelectionModel().addListSelectionListener(new ListSelectionListener() {
             @Override
             public void valueChanged(ListSelectionEvent e) {
@@ -118,91 +139,85 @@ public class TaskPanel extends RefreshablePanel {
             }
         });
 
-        // Ukuran kolom
-        taskTable.getColumnModel().getColumn(0).setPreferredWidth(40);
-        taskTable.getColumnModel().getColumn(1).setPreferredWidth(200);
-        taskTable.getColumnModel().getColumn(2).setPreferredWidth(100);
-        taskTable.getColumnModel().getColumn(3).setPreferredWidth(150);
-        taskTable.getColumnModel().getColumn(4).setPreferredWidth(80);
-        taskTable.getColumnModel().getColumn(5).setPreferredWidth(90);
-        taskTable.getColumnModel().getColumn(6).setPreferredWidth(80);
-        taskTable.getColumnModel().getColumn(7).setPreferredWidth(50);
+        return new JScrollPane(taskTable);
+    }
 
-        JScrollPane scrollPane = new JScrollPane(taskTable);
-
-        // Panel Tombol Aksi Bagian Bawah
+    // Method membangun panel tombol aksi CRUD dan tandai selesai.
+    private JPanel createActionButtonPanel() {
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 5));
-        addButton = new JButton("Tambah Tugas");
-        editButton = new JButton("Ubah Tugas");
-        deleteButton = new JButton("Hapus Tugas");
+        addTaskButton = new JButton("Tambah Tugas");
+        editTaskButton = new JButton("Ubah Tugas");
+        deleteTaskButton = new JButton("Hapus Tugas");
         markDoneButton = new JButton("Tandai Selesai");
 
-        addButton.addActionListener(new ActionListener() {
+        addTaskButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                onAdd();
+                onAddTask();
             }
         });
 
-        editButton.addActionListener(new ActionListener() {
+        editTaskButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                onEdit();
+                onEditTask();
             }
         });
 
-        deleteButton.addActionListener(new ActionListener() {
+        deleteTaskButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                onDelete();
+                onDeleteTask();
             }
         });
 
         markDoneButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                onMarkDone();
+                onMarkTaskDone();
             }
         });
 
-        buttonPanel.add(addButton);
-        buttonPanel.add(editButton);
-        buttonPanel.add(deleteButton);
+        buttonPanel.add(addTaskButton);
+        buttonPanel.add(editTaskButton);
+        buttonPanel.add(deleteTaskButton);
         buttonPanel.add(markDoneButton);
-
-        add(filterPanel, BorderLayout.NORTH);
-        add(scrollPane, BorderLayout.CENTER);
-        add(buttonPanel, BorderLayout.SOUTH);
+        return buttonPanel;
     }
 
+    // Method mengosongkan daftar tugas saat belum ada event aktif.
     @Override
-    public void refresh() {
-        Event event = frame.getEvent();
+    protected void resetDisplay() {
+        updatingFilterComboBox = true;
+        populateDivisionComboBox(divisionFilterComboBox, ALL_DIVISIONS_ITEM, null);
+        updatingFilterComboBox = false;
+        taskTableModel.setRowCount(0);
+        displayedTasks.clear();
+    }
 
-        // Perbarui daftar divisi pada dropdown filter
-        String currentSelectedDiv = (String) divisionFilterCombo.getSelectedItem();
-        divisionFilterCombo.removeAllItems();
-        divisionFilterCombo.addItem("Semua Divisi");
-
-        if (event != null) {
-            for (int i = 0; i < event.getDivisionCount(); i++) {
-                divisionFilterCombo.addItem(event.getDivision(i).getName());
-            }
-        }
-
-        if (currentSelectedDiv != null) {
-            divisionFilterCombo.setSelectedItem(currentSelectedDiv);
-            if (divisionFilterCombo.getSelectedIndex() < 0) {
-                divisionFilterCombo.setSelectedIndex(0);
-            }
-        }
-
+    // Method memperbarui dropdown filter divisi dan menampilkan tugas sesuai filter.
+    @Override
+    protected void refreshContent(Event event) {
+        updatingFilterComboBox = true;
+        populateDivisionComboBox(divisionFilterComboBox, ALL_DIVISIONS_ITEM, event);
+        updatingFilterComboBox = false;
         applyFilter();
     }
 
+    // Method mereset semua pilihan filter dan kata kunci pencarian.
+    private void resetFilters() {
+        updatingFilterComboBox = true;
+        divisionFilterComboBox.setSelectedIndex(0);
+        statusFilterComboBox.setSelectedIndex(0);
+        searchTextField.setText("");
+        updatingFilterComboBox = false;
+        applyFilter();
+    }
+
+    // Method menyaring tugas berdasarkan divisi, status, dan kata kunci pencarian.
     private void applyFilter() {
         Event event = frame.getEvent();
-        tableModel.setRowCount(0);
+        taskTableModel.setRowCount(0);
         displayedTasks.clear();
 
         if (event == null) {
@@ -210,68 +225,78 @@ public class TaskPanel extends RefreshablePanel {
             return;
         }
 
-        String selectedDiv = (String) divisionFilterCombo.getSelectedItem();
-        String selectedStatus = (String) statusFilterCombo.getSelectedItem();
-        String keyword = searchField.getText().trim().toLowerCase();
+        String selectedDivision = (String) divisionFilterComboBox.getSelectedItem();
+        String selectedStatus = (String) statusFilterComboBox.getSelectedItem();
+        String keyword = searchTextField.getText().trim().toLowerCase();
 
-        // Kumpulkan tugas yang cocok ke ArrayList
         for (int i = 0; i < event.getDivisionCount(); i++) {
-            Division div = event.getDivision(i);
-
-            if (selectedDiv != null && !selectedDiv.equals("Semua Divisi") && !div.getName().equalsIgnoreCase(selectedDiv)) {
+            Division division = event.getDivision(i);
+            if (!matchesDivisionFilter(division, selectedDivision)) {
                 continue;
             }
-
-            for (int j = 0; j < div.getTaskCount(); j++) {
-                Task t = div.getTask(j);
-
-                if (selectedStatus != null && !selectedStatus.equals("Semua Status")) {
-                    if (selectedStatus.equals("Terlambat")) {
-                        if (!t.isLate()) {
-                            continue;
-                        }
-                    } else if (selectedStatus.equals("Belum")) {
-                        if (t.getStatus() != Status.BELUM || t.isLate()) {
-                            continue;
-                        }
-                    } else if (selectedStatus.equals("Proses")) {
-                        if (t.getStatus() != Status.PROSES || t.isLate()) {
-                            continue;
-                        }
-                    } else if (selectedStatus.equals("Selesai")) {
-                        if (t.getStatus() != Status.SELESAI) {
-                            continue;
-                        }
-                    }
+            for (int j = 0; j < division.getTaskCount(); j++) {
+                Task task = division.getTask(j);
+                if (matchesStatusFilter(task, selectedStatus) && matchesKeywordFilter(task, keyword)) {
+                    addTaskRow(task);
                 }
-
-                if (!keyword.isEmpty()) {
-                    boolean matchTitle = t.getTitle().toLowerCase().contains(keyword);
-                    boolean matchPic = t.getPicText().toLowerCase().contains(keyword);
-                    if (!matchTitle && !matchPic) {
-                        continue;
-                    }
-                }
-
-                displayedTasks.add(t);
-
-                Object[] row = new Object[] {
-                    displayedTasks.size(),
-                    t.getTitle(),
-                    t.getDivisionName(),
-                    t.getPicText(),
-                    t.getPriority().getLabel(),
-                    TextUtil.formatDate(t.getDeadline()),
-                    t.getStatusLabel(),
-                    t.isQualityChecked() ? "Ya" : "Tidak"
-                };
-                tableModel.addRow(row);
             }
         }
 
         updateButtonStates();
     }
 
+    // Method mengecek kecocokan divisi dengan filter dropdown.
+    private boolean matchesDivisionFilter(Division division, String selectedDivision) {
+        if (selectedDivision == null || selectedDivision.equals(ALL_DIVISIONS_ITEM)) {
+            return true;
+        }
+        return division.getName().equalsIgnoreCase(selectedDivision);
+    }
+
+    // Method mengecek kecocokan status tugas dengan filter status.
+    private boolean matchesStatusFilter(Task task, String selectedStatus) {
+        if (selectedStatus == null || selectedStatus.equals(ALL_STATUS_ITEM)) {
+            return true;
+        }
+        if (selectedStatus.equals("Terlambat")) {
+            return task.isLate();
+        } else if (selectedStatus.equals("Belum")) {
+            return task.getStatus() == Status.BELUM && !task.isLate();
+        } else if (selectedStatus.equals("Proses")) {
+            return task.getStatus() == Status.PROSES && !task.isLate();
+        } else if (selectedStatus.equals("Selesai")) {
+            return task.getStatus() == Status.SELESAI;
+        }
+        return true;
+    }
+
+    // Method mengecek kecocokan judul atau PIC tugas dengan kata kunci pencarian.
+    private boolean matchesKeywordFilter(Task task, String keyword) {
+        if (keyword.isEmpty()) {
+            return true;
+        }
+        boolean matchTitle = task.getTitle().toLowerCase().contains(keyword);
+        boolean matchPic = task.getPicText().toLowerCase().contains(keyword);
+        return matchTitle || matchPic;
+    }
+
+    // Method menambahkan satu baris tugas ke daftar tampil dan model tabel.
+    private void addTaskRow(Task task) {
+        displayedTasks.add(task);
+        Object[] row = new Object[] {
+            displayedTasks.size(),
+            task.getTitle(),
+            task.getDivisionName(),
+            task.getPicText(),
+            task.getPriority().getLabel(),
+            TextUtil.formatDate(task.getDeadline()),
+            task.getStatusLabel(),
+            task.isQualityChecked() ? "Ya" : "Tidak"
+        };
+        taskTableModel.addRow(row);
+    }
+
+    // Method mengambil objek tugas sesuai baris tabel yang sedang dipilih.
     private Task getSelectedTask() {
         int selectedRow = taskTable.getSelectedRow();
         if (selectedRow >= 0 && selectedRow < displayedTasks.size()) {
@@ -280,52 +305,58 @@ public class TaskPanel extends RefreshablePanel {
         return null;
     }
 
-    private void updateButtonStates() {
+    // Method memperbarui status aktif/nonaktif tombol berdasarkan hak akses dan baris terpilih.
+    @Override
+    protected void updateButtonStates() {
         Event event = frame.getEvent();
         Member user = frame.getCurrentUser();
 
-        boolean canAddAny = false;
-        if (event != null && event.getDivisionCount() > 0) {
-            if (user == null || user.canManageEvent()) {
-                canAddAny = true;
-            } else {
-                for (int i = 0; i < event.getDivisionCount(); i++) {
-                    if (user.canEdit(event.getDivision(i).getName())) {
-                        canAddAny = true;
-                        break;
-                    }
-                }
-            }
-        }
-        addButton.setEnabled(canAddAny);
+        addTaskButton.setEnabled(canAddAnyTask(event, user));
 
-        Task selected = getSelectedTask();
-        if (selected == null) {
-            editButton.setEnabled(false);
-            deleteButton.setEnabled(false);
+        Task selectedTask = getSelectedTask();
+        if (selectedTask == null) {
+            editTaskButton.setEnabled(false);
+            deleteTaskButton.setEnabled(false);
             markDoneButton.setEnabled(false);
         } else {
-            boolean canEditTask = frame.canEdit(selected.getDivisionName());
-            editButton.setEnabled(canEditTask);
-            deleteButton.setEnabled(canEditTask);
+            boolean canEditTask = frame.canEdit(selectedTask.getDivisionName());
+            editTaskButton.setEnabled(canEditTask);
+            deleteTaskButton.setEnabled(canEditTask);
             markDoneButton.setEnabled(canEditTask);
         }
     }
 
-    private void onAdd() {
+    // Method mengecek apakah pengguna aktif boleh menambahkan tugas pada minimal satu divisi.
+    private boolean canAddAnyTask(Event event, Member user) {
+        if (event == null || event.getDivisionCount() == 0) {
+            return false;
+        }
+        if (user == null || user.canManageEvent()) {
+            return true;
+        }
+        for (int i = 0; i < event.getDivisionCount(); i++) {
+            if (user.canEdit(event.getDivision(i).getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Method menangani aksi buka dialog tambah tugas baru.
+    private void onAddTask() {
         Event event = frame.getEvent();
         if (event == null || event.getDivisionCount() == 0) {
             frame.showError("Belum ada divisi. Buat divisi terlebih dahulu di tab Divisi dan Anggota.");
             return;
         }
 
-        String defaultDiv = "";
+        String defaultDivision = "";
         Member user = frame.getCurrentUser();
         if (user != null && !user.canManageEvent()) {
-            defaultDiv = user.getDivisionName();
+            defaultDivision = user.getDivisionName();
         }
 
-        TaskDialog dialog = new TaskDialog(frame, event, null, defaultDiv);
+        TaskDialog dialog = new TaskDialog(frame, event, null, defaultDivision);
         dialog.setVisible(true);
 
         if (dialog.isConfirmed()) {
@@ -333,18 +364,19 @@ public class TaskPanel extends RefreshablePanel {
         }
     }
 
-    private void onEdit() {
-        Task selected = getSelectedTask();
-        if (selected == null) {
+    // Method menangani aksi buka dialog ubah tugas terpilih.
+    private void onEditTask() {
+        Task selectedTask = getSelectedTask();
+        if (selectedTask == null) {
             frame.showError("Pilih baris dulu.");
             return;
         }
-        if (!frame.canEdit(selected.getDivisionName())) {
+        if (!frame.canEdit(selectedTask.getDivisionName())) {
             frame.showError("Anda tidak memiliki hak akses untuk mengubah tugas di divisi ini.");
             return;
         }
 
-        TaskDialog dialog = new TaskDialog(frame, frame.getEvent(), selected, selected.getDivisionName());
+        TaskDialog dialog = new TaskDialog(frame, frame.getEvent(), selectedTask, selectedTask.getDivisionName());
         dialog.setVisible(true);
 
         if (dialog.isConfirmed()) {
@@ -352,27 +384,28 @@ public class TaskPanel extends RefreshablePanel {
         }
     }
 
-    private void onDelete() {
-        Task selected = getSelectedTask();
-        if (selected == null) {
+    // Method menangani aksi hapus tugas terpilih.
+    private void onDeleteTask() {
+        Task selectedTask = getSelectedTask();
+        if (selectedTask == null) {
             frame.showError("Pilih baris dulu.");
             return;
         }
-        if (!frame.canEdit(selected.getDivisionName())) {
+        if (!frame.canEdit(selectedTask.getDivisionName())) {
             frame.showError("Anda tidak memiliki hak akses untuk menghapus tugas di divisi ini.");
             return;
         }
 
         int choice = JOptionPane.showConfirmDialog(frame,
-                "Apakah Anda yakin ingin menghapus tugas \"" + selected.getTitle() + "\"?",
+                "Apakah Anda yakin ingin menghapus tugas \"" + selectedTask.getTitle() + "\"?",
                 "Konfirmasi Hapus Tugas",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.QUESTION_MESSAGE);
 
         if (choice == JOptionPane.YES_OPTION) {
             try {
-                Division div = frame.getEvent().findDivision(selected.getDivisionName());
-                div.removeTask(selected);
+                Division division = frame.getEvent().findDivision(selectedTask.getDivisionName());
+                division.removeTask(selectedTask);
                 frame.dataChanged();
             } catch (DataNotFoundException ex) {
                 frame.showError(ex.getMessage());
@@ -380,18 +413,19 @@ public class TaskPanel extends RefreshablePanel {
         }
     }
 
-    private void onMarkDone() {
-        Task selected = getSelectedTask();
-        if (selected == null) {
+    // Method menandai tugas terpilih sebagai selesai.
+    private void onMarkTaskDone() {
+        Task selectedTask = getSelectedTask();
+        if (selectedTask == null) {
             frame.showError("Pilih baris dulu.");
             return;
         }
-        if (!frame.canEdit(selected.getDivisionName())) {
+        if (!frame.canEdit(selectedTask.getDivisionName())) {
             frame.showError("Anda tidak memiliki hak akses untuk mengubah status tugas ini.");
             return;
         }
 
-        selected.setStatus(Status.SELESAI);
+        selectedTask.setStatus(Status.SELESAI);
         frame.dataChanged();
     }
 }
