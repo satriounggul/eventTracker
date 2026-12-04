@@ -18,6 +18,13 @@ public class Main {
             @Override
             public void run() {
                 MainFrame frame = new MainFrame();
+
+                // Gunakan untuk memasukkan data dummy pada run
+                eventtracker.model.Event sampleEvent = eventtracker.io.SampleData.create();
+                if (sampleEvent != null) {
+                    frame.setEvent(sampleEvent);
+                }
+
                 frame.setVisible(true);
             }
         });

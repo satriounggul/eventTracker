@@ -66,8 +66,9 @@ public class TaskPanel extends RefreshablePanel {
 
     // Method menyusun tata letak panel filter, tabel tugas, dan tombol aksi.
     private void initComponents() {
-        setLayout(new BorderLayout(10, 10));
-        setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        setLayout(new BorderLayout(0, 12));
+        setBackground(Theme.BG_APP);
+        setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
 
         add(createFilterPanel(), BorderLayout.NORTH);
         add(createTaskTableSection(), BorderLayout.CENTER);
@@ -76,10 +77,12 @@ public class TaskPanel extends RefreshablePanel {
 
     // Method membangun panel filter divisi, status, dan pencarian teks.
     private JPanel createFilterPanel() {
-        JPanel filterPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 5));
-        filterPanel.setBorder(BorderFactory.createTitledBorder("Filter dan Pencarian"));
+        RoundedCardPanel filterCard = new RoundedCardPanel("Filter dan Pencarian");
+        JPanel filterPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 2));
+        filterPanel.setOpaque(false);
 
         divisionFilterComboBox = new JComboBox<>(new String[] { ALL_DIVISIONS_ITEM });
+        Theme.styleComboBox(divisionFilterComboBox);
         divisionFilterComboBox.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -92,6 +95,7 @@ public class TaskPanel extends RefreshablePanel {
         statusFilterComboBox = new JComboBox<>(new String[] {
             ALL_STATUS_ITEM, "Belum", "Proses", "Selesai", "Terlambat"
         });
+        Theme.styleComboBox(statusFilterComboBox);
         statusFilterComboBox.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -99,7 +103,8 @@ public class TaskPanel extends RefreshablePanel {
             }
         });
 
-        searchTextField = new JTextField(15);
+        searchTextField = new JTextField(16);
+        Theme.styleTextField(searchTextField);
         searchTextField.addKeyListener(new KeyAdapter() {
             @Override
             public void keyReleased(KeyEvent e) {
@@ -107,7 +112,7 @@ public class TaskPanel extends RefreshablePanel {
             }
         });
 
-        resetFilterButton = new JButton("Reset");
+        resetFilterButton = Theme.createSecondaryButton("Reset");
         resetFilterButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -115,22 +120,36 @@ public class TaskPanel extends RefreshablePanel {
             }
         });
 
-        filterPanel.add(new JLabel("Divisi:"));
+        JLabel divLabel = new JLabel("Divisi:");
+        divLabel.setFont(Theme.FONT_BODY);
+        divLabel.setForeground(Theme.TEXT_SECONDARY);
+        JLabel statusLabel = new JLabel("Status:");
+        statusLabel.setFont(Theme.FONT_BODY);
+        statusLabel.setForeground(Theme.TEXT_SECONDARY);
+        JLabel searchLabel = new JLabel("Cari:");
+        searchLabel.setFont(Theme.FONT_BODY);
+        searchLabel.setForeground(Theme.TEXT_SECONDARY);
+
+        filterPanel.add(divLabel);
         filterPanel.add(divisionFilterComboBox);
-        filterPanel.add(new JLabel("Status:"));
+        filterPanel.add(statusLabel);
         filterPanel.add(statusFilterComboBox);
-        filterPanel.add(new JLabel("Cari:"));
+        filterPanel.add(searchLabel);
         filterPanel.add(searchTextField);
         filterPanel.add(resetFilterButton);
-        return filterPanel;
+        filterCard.add(filterPanel, BorderLayout.CENTER);
+        return filterCard;
     }
 
     // Method membangun tabel daftar tugas beserta scroll pane.
-    private JScrollPane createTaskTableSection() {
+    private JPanel createTaskTableSection() {
         taskTableModel = createReadOnlyTableModel(TASK_COLUMNS);
         taskTable = new JTable(taskTableModel);
         taskTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        Theme.styleTable(taskTable);
         configureTableColumnWidths(taskTable, TASK_COLUMN_WIDTHS);
+        taskTable.getColumnModel().getColumn(4).setCellRenderer(Theme.createStatusBadgeRenderer());
+        taskTable.getColumnModel().getColumn(6).setCellRenderer(Theme.createStatusBadgeRenderer());
 
         taskTable.getSelectionModel().addListSelectionListener(new ListSelectionListener() {
             @Override
@@ -139,16 +158,22 @@ public class TaskPanel extends RefreshablePanel {
             }
         });
 
-        return new JScrollPane(taskTable);
+        JScrollPane scrollPane = new JScrollPane(taskTable);
+        Theme.styleBorderlessScrollPane(scrollPane);
+
+        RoundedCardPanel tableCard = new RoundedCardPanel("Daftar Tugas");
+        tableCard.add(scrollPane, BorderLayout.CENTER);
+        return tableCard;
     }
 
     // Method membangun panel tombol aksi CRUD dan tandai selesai.
     private JPanel createActionButtonPanel() {
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 5));
-        addTaskButton = new JButton("Tambah Tugas");
-        editTaskButton = new JButton("Ubah Tugas");
-        deleteTaskButton = new JButton("Hapus Tugas");
-        markDoneButton = new JButton("Tandai Selesai");
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 2));
+        buttonPanel.setOpaque(false);
+        addTaskButton = Theme.createPrimaryButton("Tambah Tugas");
+        editTaskButton = Theme.createSecondaryButton("Ubah Tugas");
+        deleteTaskButton = Theme.createDangerButton("Hapus Tugas");
+        markDoneButton = Theme.createSuccessButton("Tandai Selesai");
 
         addTaskButton.addActionListener(new ActionListener() {
             @Override

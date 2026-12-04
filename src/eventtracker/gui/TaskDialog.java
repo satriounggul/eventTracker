@@ -124,6 +124,7 @@ public class TaskDialog extends JDialog {
             divisionNames[i] = event.getDivision(i).getName();
         }
         JComboBox<String> comboBox = new JComboBox<>(divisionNames);
+        Theme.styleComboBox(comboBox);
         if (defaultDivision != null && !defaultDivision.isEmpty()) {
             comboBox.setSelectedItem(defaultDivision);
         }
@@ -149,17 +150,20 @@ public class TaskDialog extends JDialog {
             Priority.SEDANG.getLabel(),
             Priority.TINGGI.getLabel()
         });
+        Theme.styleComboBox(comboBox);
         comboBox.setSelectedIndex(1); // Default SEDANG
         return comboBox;
     }
 
     // Method membangun dropdown pilihan status pengerjaan tugas.
     private JComboBox<String> createStatusComboBox() {
-        return new JComboBox<>(new String[] {
+        JComboBox<String> comboBox = new JComboBox<>(new String[] {
             Status.BELUM.getLabel(),
             Status.PROSES.getLabel(),
             Status.SELESAI.getLabel()
         });
+        Theme.styleComboBox(comboBox);
+        return comboBox;
     }
 
     // Method membungkus text area dengan word wrap dan scroll pane.

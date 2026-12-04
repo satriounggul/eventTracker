@@ -61,22 +61,25 @@ public class MeetingPanel extends RefreshablePanel {
     // Method menyusun tata letak vertikal antara tabel notulensi dan form input.
     private void initComponents() {
         setLayout(new BorderLayout(10, 10));
-        setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        setBackground(Theme.BG_APP);
+        setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
 
         JSplitPane splitPane = new JSplitPane(
                 JSplitPane.VERTICAL_SPLIT,
                 createMeetingTableSection(),
                 createMeetingFormSection());
         splitPane.setResizeWeight(0.55);
+        Theme.styleSplitPane(splitPane);
 
         add(splitPane, BorderLayout.CENTER);
     }
 
     // Method membangun bagian tabel daftar notulensi rapat.
-    private JScrollPane createMeetingTableSection() {
+    private JPanel createMeetingTableSection() {
         meetingTableModel = createReadOnlyTableModel(MEETING_COLUMNS);
         meetingTable = new JTable(meetingTableModel);
         meetingTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        Theme.styleTable(meetingTable);
         configureTableColumnWidths(meetingTable, MEETING_COLUMN_WIDTHS);
 
         meetingTable.getSelectionModel().addListSelectionListener(new ListSelectionListener() {
@@ -87,48 +90,60 @@ public class MeetingPanel extends RefreshablePanel {
         });
 
         JScrollPane tableScrollPane = new JScrollPane(meetingTable);
-        tableScrollPane.setBorder(BorderFactory.createTitledBorder("Daftar Notulensi Rapat"));
-        return tableScrollPane;
+        Theme.styleBorderlessScrollPane(tableScrollPane);
+        RoundedCardPanel tableCard = new RoundedCardPanel("Daftar Notulensi Rapat");
+        tableCard.add(tableScrollPane, BorderLayout.CENTER);
+        return tableCard;
     }
 
     // Method membangun bagian form detail dan tambah notulensi rapat.
     private JPanel createMeetingFormSection() {
+        RoundedCardPanel formCard = new RoundedCardPanel("Detail / Tambah Notulensi");
         JPanel formPanel = new JPanel();
+        formPanel.setOpaque(false);
         formPanel.setLayout(new BoxLayout(formPanel, BoxLayout.Y_AXIS));
-        formPanel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createTitledBorder("Detail / Tambah Notulensi"),
-                BorderFactory.createEmptyBorder(6, 8, 6, 8)));
 
         dateTextField = new JTextField(TextUtil.formatDate(LocalDate.now()), 15);
+        Theme.styleTextField(dateTextField);
         divisionComboBox = new JComboBox<>(new String[] { DEFAULT_DIVISION_ITEM });
+        Theme.styleComboBox(divisionComboBox);
 
         contentTextArea = new JTextArea(3, 30);
         contentTextArea.setLineWrap(true);
         contentTextArea.setWrapStyleWord(true);
+        Theme.styleTextArea(contentTextArea);
 
         decisionTextArea = new JTextArea(2, 30);
         decisionTextArea.setLineWrap(true);
         decisionTextArea.setWrapStyleWord(true);
+        Theme.styleTextArea(decisionTextArea);
+
+        JScrollPane contentScroll = new JScrollPane(contentTextArea);
+        Theme.styleScrollPane(contentScroll);
+        JScrollPane decisionScroll = new JScrollPane(decisionTextArea);
+        Theme.styleScrollPane(decisionScroll);
 
         formPanel.add(createFormRow("Tanggal (dd-MM-yyyy):", dateTextField, FORM_LABEL_WIDTH));
-        formPanel.add(Box.createVerticalStrut(6));
+        formPanel.add(Box.createVerticalStrut(8));
         formPanel.add(createFormRow("Divisi:", divisionComboBox, FORM_LABEL_WIDTH));
-        formPanel.add(Box.createVerticalStrut(6));
-        formPanel.add(createFormRow("Isi Rapat:", new JScrollPane(contentTextArea), FORM_LABEL_WIDTH));
-        formPanel.add(Box.createVerticalStrut(6));
-        formPanel.add(createFormRow("Keputusan:", new JScrollPane(decisionTextArea), FORM_LABEL_WIDTH));
-        formPanel.add(Box.createVerticalStrut(6));
+        formPanel.add(Box.createVerticalStrut(8));
+        formPanel.add(createFormRow("Isi Rapat:", contentScroll, FORM_LABEL_WIDTH));
+        formPanel.add(Box.createVerticalStrut(8));
+        formPanel.add(createFormRow("Keputusan:", decisionScroll, FORM_LABEL_WIDTH));
+        formPanel.add(Box.createVerticalStrut(8));
         formPanel.add(createMeetingButtonPanel());
 
-        return formPanel;
+        formCard.add(formPanel, BorderLayout.CENTER);
+        return formCard;
     }
 
     // Method membangun panel tombol aksi form notulensi.
     private JPanel createMeetingButtonPanel() {
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
-        clearFormButton = new JButton("Form Baru");
-        addMeetingButton = new JButton("Tambah Notulensi");
-        deleteMeetingButton = new JButton("Hapus Notulensi");
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
+        buttonPanel.setOpaque(false);
+        clearFormButton = Theme.createSecondaryButton("Form Baru");
+        addMeetingButton = Theme.createPrimaryButton("Tambah Notulensi");
+        deleteMeetingButton = Theme.createDangerButton("Hapus Notulensi");
 
         clearFormButton.addActionListener(new ActionListener() {
             @Override
