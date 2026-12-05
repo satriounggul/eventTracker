@@ -9,12 +9,20 @@ import eventtracker.model.Division;
 import eventtracker.model.Event;
 import eventtracker.model.Member;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
@@ -23,23 +31,21 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.BorderFactory;
-import javax.swing.ButtonGroup;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JMenu;
-import javax.swing.JMenuBar;
-import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JRadioButtonMenuItem;
+import javax.swing.JPopupMenu;
 import javax.swing.JSeparator;
-import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.JToolBar;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 // Jendela utama aplikasi Event Progress Tracker.
@@ -61,6 +67,10 @@ public class MainFrame extends JFrame {
     private DivisionPanel divisionPanel;
     private MeetingPanel meetingPanel;
     private List<RefreshablePanel> tabPanels;
+    private CardLayout contentCardLayout;
+    private JPanel contentAreaPanel;
+    private List<JButton> sidebarButtons;
+    private int activeNavIndex;
 
     private Thread monitorThread;
     private boolean monitorRunning;
@@ -89,7 +99,6 @@ public class MainFrame extends JFrame {
     // Method menyusun komponen utama jendela aplikasi.
     private void initComponents() {
         configureWindow();
-        buildMenuBar();
         buildToolBar();
         buildTabbedPane();
         buildStatusBar();
@@ -97,10 +106,11 @@ public class MainFrame extends JFrame {
 
     // Method mengatur ukuran, posisi, dan aksi penutupan jendela.
     private void configureWindow() {
-        setSize(1000, 680);
-        setMinimumSize(new Dimension(850, 550));
+        setSize(1120, 740);
+        setMinimumSize(new Dimension(920, 600));
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        getContentPane().setBackground(Theme.BG_APP);
 
         addWindowListener(new WindowAdapter() {
             @Override
@@ -112,63 +122,56 @@ public class MainFrame extends JFrame {
         });
     }
 
-    // Method membangun menu bar utama (File dan Tampilan).
-    private void buildMenuBar() {
-        JMenuBar menuBar = new JMenuBar();
-        menuBar.add(buildFileMenu());
-        menuBar.add(buildViewMenu());
-        setJMenuBar(menuBar);
-    }
+    // Method membangun popup menu File modern beserta seluruh item aksi berkas.
+    private JPopupMenu buildFilePopupMenu() {
+        JPopupMenu fileMenu = new JPopupMenu();
+        Theme.stylePopupMenu(fileMenu);
 
-    // Method membangun menu File beserta seluruh item aksi berkas.
-    private JMenu buildFileMenu() {
-        JMenu fileMenu = new JMenu("File");
-
-        fileMenu.add(createMenuItem("Event Baru", new ActionListener() {
+        fileMenu.add(Theme.createPopupMenuItem("Event Baru", new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 onNewEvent();
             }
         }));
-        fileMenu.add(createMenuItem("Buka Event...", new ActionListener() {
+        fileMenu.add(Theme.createPopupMenuItem("Buka Event...", new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 onOpenEvent();
             }
         }));
-        fileMenu.add(createMenuItem("Simpan", new ActionListener() {
+        fileMenu.add(Theme.createPopupMenuItem("Simpan", new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 onSave();
             }
         }));
-        fileMenu.add(createMenuItem("Simpan Sebagai...", new ActionListener() {
+        fileMenu.add(Theme.createPopupMenuItem("Simpan Sebagai...", new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 onSaveAs();
             }
         }));
-        fileMenu.add(createMenuItem("Muat Data Contoh", new ActionListener() {
+        fileMenu.add(Theme.createPopupMenuItem("Muat Data Contoh", new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 onLoadSampleData();
             }
         }));
-        fileMenu.addSeparator();
-        fileMenu.add(createMenuItem("Export Laporan TXT...", new ActionListener() {
+        fileMenu.add(Theme.createPopupSeparator());
+        fileMenu.add(Theme.createPopupMenuItem("Export Laporan TXT...", new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 onExportTxt();
             }
         }));
-        fileMenu.add(createMenuItem("Export Tugas CSV...", new ActionListener() {
+        fileMenu.add(Theme.createPopupMenuItem("Export Tugas CSV...", new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 onExportCsv();
             }
         }));
-        fileMenu.addSeparator();
-        fileMenu.add(createMenuItem("Keluar", new ActionListener() {
+        fileMenu.add(Theme.createPopupSeparator());
+        fileMenu.add(Theme.createPopupMenuItem("Keluar", new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 if (promptSaveIfDirty()) {
@@ -180,57 +183,47 @@ public class MainFrame extends JFrame {
         return fileMenu;
     }
 
-    // Method membangun menu Tampilan untuk memilih Look and Feel Swing.
-    private JMenu buildViewMenu() {
-        JMenu viewMenu = new JMenu("Tampilan");
-        UIManager.LookAndFeelInfo[] lafs = UIManager.getInstalledLookAndFeels();
-        ButtonGroup lafGroup = new ButtonGroup();
-        String currentLafClass = UIManager.getLookAndFeel().getClass().getName();
-
-        for (int i = 0; i < lafs.length; i++) {
-            final UIManager.LookAndFeelInfo laf = lafs[i];
-            JRadioButtonMenuItem lafItem = new JRadioButtonMenuItem(laf.getName());
-            if (laf.getClassName().equals(currentLafClass)) {
-                lafItem.setSelected(true);
-            }
-            lafGroup.add(lafItem);
-            lafItem.addActionListener(new ActionListener() {
-                @Override
-                public void actionPerformed(ActionEvent e) {
-                    applyLookAndFeel(laf.getClassName());
-                }
-            });
-            viewMenu.add(lafItem);
-        }
-
-        return viewMenu;
-    }
-
-    // Helper membuat item menu dengan ActionListener.
-    private JMenuItem createMenuItem(String label, ActionListener listener) {
-        JMenuItem item = new JMenuItem(label);
-        item.addActionListener(listener);
-        return item;
-    }
-
-    // Method mengganti tema Look and Feel aplikasi.
-    private void applyLookAndFeel(String className) {
-        try {
-            UIManager.setLookAndFeel(className);
-            SwingUtilities.updateComponentTreeUI(MainFrame.this);
-        } catch (Exception ex) {
-            showError("Gagal mengganti tema: " + ex.getMessage());
-        }
-    }
-
-    // Method membangun toolbar atas berisi pilihan pengguna dan info event aktif.
+    // Method membangun toolbar atas berisi tombol File modern, info event aktif, dan pilihan pengguna.
     private void buildToolBar() {
-        JToolBar toolBar = new JToolBar();
-        toolBar.setFloatable(false);
-        toolBar.setLayout(new FlowLayout(FlowLayout.LEFT, 10, 5));
+        JPanel headerBar = new JPanel(new BorderLayout());
+        headerBar.setBackground(Theme.BG_CARD);
+        headerBar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER),
+                BorderFactory.createEmptyBorder(10, 18, 10, 18)));
+
+        final JButton fileButton = Theme.createMenuDropdownButton("File");
+        final JPopupMenu filePopupMenu = buildFilePopupMenu();
+        fileButton.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                filePopupMenu.show(fileButton, 0, fileButton.getHeight() + 6);
+            }
+        });
+
+        JPanel divider = new JPanel();
+        divider.setBackground(Theme.BORDER);
+        divider.setPreferredSize(new Dimension(1, 22));
+
+        eventInfoLabel = new JLabel("Event: -");
+        eventInfoLabel.setFont(Theme.FONT_TITLE);
+        eventInfoLabel.setForeground(Theme.TEXT_PRIMARY);
+
+        JPanel leftHeaderPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        leftHeaderPanel.setOpaque(false);
+        leftHeaderPanel.add(fileButton);
+        leftHeaderPanel.add(divider);
+        leftHeaderPanel.add(eventInfoLabel);
+
+        JPanel userPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        userPanel.setOpaque(false);
+
+        JLabel loginLabel = new JLabel("Masuk sebagai:");
+        loginLabel.setFont(Theme.FONT_SMALL);
+        loginLabel.setForeground(Theme.TEXT_SECONDARY);
 
         userComboBox = new JComboBox<>();
-        userComboBox.setPreferredSize(new Dimension(220, 26));
+        Theme.styleComboBox(userComboBox);
+        userComboBox.setPreferredSize(new Dimension(220, 30));
         userComboBox.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -238,20 +231,17 @@ public class MainFrame extends JFrame {
             }
         });
 
-        eventInfoLabel = new JLabel("Event: -");
-        eventInfoLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
+        userPanel.add(loginLabel);
+        userPanel.add(userComboBox);
 
-        toolBar.add(new JLabel("Masuk sebagai:"));
-        toolBar.add(userComboBox);
-        toolBar.add(new JSeparator(JSeparator.VERTICAL));
-        toolBar.add(eventInfoLabel);
+        headerBar.add(leftHeaderPanel, BorderLayout.WEST);
+        headerBar.add(userPanel, BorderLayout.EAST);
 
-        add(toolBar, BorderLayout.NORTH);
+        add(headerBar, BorderLayout.NORTH);
     }
 
-    // Method membangun tab utama dan mendaftarkannya ke list polimorfik tabPanels.
+    // Method membangun sidebar navigasi modern dan area konten berbasis CardLayout.
     private void buildTabbedPane() {
-        JTabbedPane tabbedPane = new JTabbedPane();
         dashboardPanel = new DashboardPanel(this);
         taskPanel = new TaskPanel(this);
         divisionPanel = new DivisionPanel(this);
@@ -263,20 +253,132 @@ public class MainFrame extends JFrame {
         tabPanels.add(divisionPanel);
         tabPanels.add(meetingPanel);
 
-        tabbedPane.addTab("Dashboard", dashboardPanel);
-        tabbedPane.addTab("Tugas", taskPanel);
-        tabbedPane.addTab("Divisi dan Anggota", divisionPanel);
-        tabbedPane.addTab("Notulensi", meetingPanel);
+        contentCardLayout = new CardLayout();
+        contentAreaPanel = new JPanel(contentCardLayout);
+        contentAreaPanel.setBackground(Theme.BG_APP);
 
-        add(tabbedPane, BorderLayout.CENTER);
+        String[] navTitles = new String[] { "Dashboard", "Daftar Tugas", "Divisi & Anggota", "Notulensi Rapat" };
+        RefreshablePanel[] panels = new RefreshablePanel[] {
+            dashboardPanel, taskPanel, divisionPanel, meetingPanel
+        };
+
+        JPanel sidebar = new JPanel();
+        sidebar.setLayout(new BoxLayout(sidebar, BoxLayout.Y_AXIS));
+        sidebar.setBackground(Theme.BG_SIDEBAR);
+        sidebar.setPreferredSize(new Dimension(215, 0));
+        sidebar.setBorder(BorderFactory.createEmptyBorder(18, 12, 18, 12));
+
+        JLabel brandTitle = new JLabel("Event Tracker");
+        brandTitle.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        brandTitle.setForeground(Theme.TEXT_SIDEBAR);
+        brandTitle.setAlignmentX(LEFT_ALIGNMENT);
+        brandTitle.setBorder(BorderFactory.createEmptyBorder(0, 8, 2, 8));
+
+        JLabel brandSubtitle = new JLabel("Manajemen Panitia");
+        brandSubtitle.setFont(Theme.FONT_SMALL);
+        brandSubtitle.setForeground(Theme.TEXT_MUTED);
+        brandSubtitle.setAlignmentX(LEFT_ALIGNMENT);
+        brandSubtitle.setBorder(BorderFactory.createEmptyBorder(0, 8, 18, 8));
+
+        sidebar.add(brandTitle);
+        sidebar.add(brandSubtitle);
+
+        sidebarButtons = new ArrayList<>();
+        activeNavIndex = 0;
+
+        for (int i = 0; i < navTitles.length; i++) {
+            final int index = i;
+            final String cardKey = "CARD_" + i;
+            contentAreaPanel.add(panels[i], cardKey);
+
+            JButton navButton = createSidebarButton(navTitles[i], index);
+            navButton.addActionListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent e) {
+                    activeNavIndex = index;
+                    contentCardLayout.show(contentAreaPanel, cardKey);
+                    updateSidebarSelection();
+                }
+            });
+            sidebarButtons.add(navButton);
+            sidebar.add(navButton);
+            sidebar.add(Box.createVerticalStrut(6));
+        }
+
+        sidebar.add(Box.createVerticalGlue());
+        updateSidebarSelection();
+
+        add(sidebar, BorderLayout.WEST);
+        add(contentAreaPanel, BorderLayout.CENTER);
+    }
+
+    // Helper membuat tombol navigasi sidebar bergaya modern.
+    private JButton createSidebarButton(String text, final int index) {
+        final JButton btn = new JButton(text) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(getBackground());
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        btn.setFont(Theme.FONT_BODY_BOLD);
+        btn.setHorizontalAlignment(SwingConstants.LEFT);
+        btn.setAlignmentX(LEFT_ALIGNMENT);
+        btn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+        btn.setPreferredSize(new Dimension(190, 40));
+        btn.setOpaque(false);
+        btn.setContentAreaFilled(false);
+        btn.setBorderPainted(false);
+        btn.setFocusPainted(false);
+        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btn.setBorder(BorderFactory.createEmptyBorder(9, 14, 9, 14));
+
+        btn.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                if (activeNavIndex != index) {
+                    btn.setBackground(Theme.BG_SIDEBAR_HOVER);
+                }
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                if (activeNavIndex != index) {
+                    btn.setBackground(Theme.BG_SIDEBAR);
+                }
+            }
+        });
+        return btn;
+    }
+
+    // Memperbarui warna tombol sidebar yang sedang aktif.
+    private void updateSidebarSelection() {
+        for (int i = 0; i < sidebarButtons.size(); i++) {
+            JButton btn = sidebarButtons.get(i);
+            if (i == activeNavIndex) {
+                btn.setBackground(Theme.BG_SIDEBAR_ACTIVE);
+                btn.setForeground(Color.WHITE);
+            } else {
+                btn.setBackground(Theme.BG_SIDEBAR);
+                btn.setForeground(Theme.TEXT_SIDEBAR);
+            }
+        }
     }
 
     // Method membangun status bar di bagian bawah jendela.
     private void buildStatusBar() {
         JPanel statusPanel = new JPanel(new BorderLayout());
-        statusPanel.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+        statusPanel.setBackground(Theme.BG_CARD);
+        statusPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
+                BorderFactory.createEmptyBorder(6, 16, 6, 16)));
         statusBarLabel = new JLabel("Siap.");
-        statusBarLabel.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        statusBarLabel.setFont(Theme.FONT_SMALL);
+        statusBarLabel.setForeground(Theme.TEXT_SECONDARY);
         statusPanel.add(statusBarLabel, BorderLayout.WEST);
         add(statusPanel, BorderLayout.SOUTH);
     }

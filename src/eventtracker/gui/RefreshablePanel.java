@@ -61,8 +61,11 @@ public abstract class RefreshablePanel extends JPanel {
     // Helper membuat satu baris form berisi label di kiri dan komponen input di kanan.
     protected JPanel createFormRow(String labelText, JComponent field, int labelWidth) {
         JPanel rowPanel = new JPanel(new BorderLayout(8, 0));
+        rowPanel.setOpaque(false);
         JLabel label = new JLabel(labelText);
-        label.setPreferredSize(new Dimension(labelWidth, 24));
+        label.setFont(Theme.FONT_BODY);
+        label.setForeground(Theme.TEXT_SECONDARY);
+        label.setPreferredSize(new Dimension(labelWidth, 26));
         rowPanel.add(label, BorderLayout.WEST);
         rowPanel.add(field, BorderLayout.CENTER);
         return rowPanel;

@@ -59,38 +59,43 @@ public class DivisionPanel extends RefreshablePanel {
     // Method menyusun tata letak panel kiri (divisi) dan kanan (anggota).
     private void initComponents() {
         setLayout(new BorderLayout(10, 10));
-        setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        setBackground(Theme.BG_APP);
+        setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
 
         JSplitPane splitPane = new JSplitPane(
                 JSplitPane.HORIZONTAL_SPLIT,
                 createDivisionSection(),
                 createMemberSection());
         splitPane.setResizeWeight(0.5);
+        Theme.styleSplitPane(splitPane);
 
         add(splitPane, BorderLayout.CENTER);
     }
 
     // Method membangun bagian daftar divisi beserta tombol aksinya.
     private JPanel createDivisionSection() {
-        JPanel divisionSectionPanel = new JPanel(new BorderLayout(5, 5));
-        divisionSectionPanel.setBorder(BorderFactory.createTitledBorder("Daftar Divisi"));
+        RoundedCardPanel divisionSectionPanel = new RoundedCardPanel("Daftar Divisi");
 
         divisionTableModel = createReadOnlyTableModel(DIVISION_COLUMNS);
         divisionTable = new JTable(divisionTableModel);
         divisionTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        Theme.styleTable(divisionTable);
         configureTableColumnWidths(divisionTable, DIVISION_COLUMN_WIDTHS);
 
-        divisionSectionPanel.add(new JScrollPane(divisionTable), BorderLayout.CENTER);
+        JScrollPane scrollPane = new JScrollPane(divisionTable);
+        Theme.styleBorderlessScrollPane(scrollPane);
+        divisionSectionPanel.add(scrollPane, BorderLayout.CENTER);
         divisionSectionPanel.add(createDivisionButtonPanel(), BorderLayout.SOUTH);
         return divisionSectionPanel;
     }
 
     // Method membangun panel tombol aksi untuk pengelolaan divisi.
     private JPanel createDivisionButtonPanel() {
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
-        addDivisionButton = new JButton("Tambah Divisi");
-        editDivisionButton = new JButton("Ubah Divisi");
-        deleteDivisionButton = new JButton("Hapus Divisi");
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
+        buttonPanel.setOpaque(false);
+        addDivisionButton = Theme.createPrimaryButton("Tambah Divisi");
+        editDivisionButton = Theme.createSecondaryButton("Ubah Divisi");
+        deleteDivisionButton = Theme.createDangerButton("Hapus Divisi");
 
         addDivisionButton.addActionListener(new ActionListener() {
             @Override
@@ -121,24 +126,27 @@ public class DivisionPanel extends RefreshablePanel {
 
     // Method membangun bagian daftar anggota beserta tombol aksinya.
     private JPanel createMemberSection() {
-        JPanel memberSectionPanel = new JPanel(new BorderLayout(5, 5));
-        memberSectionPanel.setBorder(BorderFactory.createTitledBorder("Daftar Anggota"));
+        RoundedCardPanel memberSectionPanel = new RoundedCardPanel("Daftar Anggota");
 
         memberTableModel = createReadOnlyTableModel(MEMBER_COLUMNS);
         memberTable = new JTable(memberTableModel);
         memberTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        Theme.styleTable(memberTable);
         configureTableColumnWidths(memberTable, MEMBER_COLUMN_WIDTHS);
 
-        memberSectionPanel.add(new JScrollPane(memberTable), BorderLayout.CENTER);
+        JScrollPane scrollPane = new JScrollPane(memberTable);
+        Theme.styleBorderlessScrollPane(scrollPane);
+        memberSectionPanel.add(scrollPane, BorderLayout.CENTER);
         memberSectionPanel.add(createMemberButtonPanel(), BorderLayout.SOUTH);
         return memberSectionPanel;
     }
 
     // Method membangun panel tombol aksi untuk pengelolaan anggota.
     private JPanel createMemberButtonPanel() {
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
-        addMemberButton = new JButton("Tambah Anggota");
-        deleteMemberButton = new JButton("Hapus Anggota");
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
+        buttonPanel.setOpaque(false);
+        addMemberButton = Theme.createPrimaryButton("Tambah Anggota");
+        deleteMemberButton = Theme.createDangerButton("Hapus Anggota");
 
         addMemberButton.addActionListener(new ActionListener() {
             @Override
@@ -365,6 +373,8 @@ public class DivisionPanel extends RefreshablePanel {
         JTextField nameTextField = new JTextField(15);
         final JComboBox<String> positionComboBox = new JComboBox<>(buildPositionLabels(positions));
         final JComboBox<String> divisionComboBox = new JComboBox<>(buildDivisionChoices(event));
+        Theme.styleComboBox(positionComboBox);
+        Theme.styleComboBox(divisionComboBox);
 
         // Jika jabatan koordinator dipilih, divisi dikunci ke "-".
         positionComboBox.addActionListener(new ActionListener() {
