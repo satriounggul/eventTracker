@@ -35,7 +35,7 @@ public class RoundedCardPanel extends JPanel {
             if (title != null) {
                 titleLabel = new JLabel(title);
                 titleLabel.setFont(Theme.FONT_CARD_TITLE);
-                titleLabel.setForeground(Theme.TEXT_PRIMARY);
+                titleLabel.setForeground(Theme.PRIMARY);
                 headerPanel.add(titleLabel, BorderLayout.WEST);
             }
             if (headerRight != null) {

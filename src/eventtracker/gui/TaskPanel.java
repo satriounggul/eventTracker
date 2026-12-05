@@ -9,6 +9,8 @@ import eventtracker.model.Status;
 import eventtracker.model.Task;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyAdapter;
@@ -34,10 +36,10 @@ public class TaskPanel extends RefreshablePanel {
     private static final String ALL_DIVISIONS_ITEM = "Semua Divisi";
     private static final String ALL_STATUS_ITEM = "Semua Status";
     private static final String[] TASK_COLUMNS = new String[] {
-        "No", "Judul", "Divisi", "PIC", "Prioritas", "Deadline", "Status", "QC"
+            "No", "Judul", "Divisi", "PIC", "Prioritas", "Deadline", "Status", "QC"
     };
     private static final int[] TASK_COLUMN_WIDTHS = new int[] {
-        40, 200, 100, 150, 80, 90, 80, 50
+            40, 200, 100, 150, 80, 90, 80, 50
     };
 
     private JComboBox<String> divisionFilterComboBox;
@@ -78,8 +80,15 @@ public class TaskPanel extends RefreshablePanel {
     // Method membangun panel filter divisi, status, dan pencarian teks.
     private JPanel createFilterPanel() {
         RoundedCardPanel filterCard = new RoundedCardPanel("Filter dan Pencarian");
-        JPanel filterPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 2));
+        JPanel filterPanel = new JPanel();
         filterPanel.setOpaque(false);
+        filterPanel.setLayout(new BoxLayout(filterPanel, BoxLayout.Y_AXIS));
+
+        JPanel primaryFilterRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 2));
+        primaryFilterRow.setOpaque(false);
+
+        JPanel searchFilterRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 2));
+        searchFilterRow.setOpaque(false);
 
         divisionFilterComboBox = new JComboBox<>(new String[] { ALL_DIVISIONS_ITEM });
         Theme.styleComboBox(divisionFilterComboBox);
@@ -93,7 +102,7 @@ public class TaskPanel extends RefreshablePanel {
         });
 
         statusFilterComboBox = new JComboBox<>(new String[] {
-            ALL_STATUS_ITEM, "Belum", "Proses", "Selesai", "Terlambat"
+                ALL_STATUS_ITEM, "Belum", "Proses", "Selesai", "Terlambat"
         });
         Theme.styleComboBox(statusFilterComboBox);
         statusFilterComboBox.addActionListener(new ActionListener() {
@@ -130,14 +139,18 @@ public class TaskPanel extends RefreshablePanel {
         searchLabel.setFont(Theme.FONT_BODY);
         searchLabel.setForeground(Theme.TEXT_SECONDARY);
 
-        filterPanel.add(divLabel);
-        filterPanel.add(divisionFilterComboBox);
-        filterPanel.add(statusLabel);
-        filterPanel.add(statusFilterComboBox);
-        filterPanel.add(searchLabel);
-        filterPanel.add(searchTextField);
-        filterPanel.add(resetFilterButton);
-        filterCard.add(filterPanel, BorderLayout.CENTER);
+        primaryFilterRow.add(divLabel);
+        primaryFilterRow.add(divisionFilterComboBox);
+        primaryFilterRow.add(statusLabel);
+        primaryFilterRow.add(statusFilterComboBox);
+
+        searchFilterRow.add(searchLabel);
+        searchFilterRow.add(searchTextField);
+        searchFilterRow.add(resetFilterButton);
+
+        filterPanel.add(primaryFilterRow);
+        filterPanel.add(Box.createVerticalStrut(4));
+        filterPanel.add(searchFilterRow);
         return filterCard;
     }
 
@@ -220,7 +233,8 @@ public class TaskPanel extends RefreshablePanel {
         displayedTasks.clear();
     }
 
-    // Method memperbarui dropdown filter divisi dan menampilkan tugas sesuai filter.
+    // Method memperbarui dropdown filter divisi dan menampilkan tugas sesuai
+    // filter.
     @Override
     protected void refreshContent(Event event) {
         updatingFilterComboBox = true;
@@ -309,14 +323,14 @@ public class TaskPanel extends RefreshablePanel {
     private void addTaskRow(Task task) {
         displayedTasks.add(task);
         Object[] row = new Object[] {
-            displayedTasks.size(),
-            task.getTitle(),
-            task.getDivisionName(),
-            task.getPicText(),
-            task.getPriority().getLabel(),
-            TextUtil.formatDate(task.getDeadline()),
-            task.getStatusLabel(),
-            task.isQualityChecked() ? "Ya" : "Tidak"
+                displayedTasks.size(),
+                task.getTitle(),
+                task.getDivisionName(),
+                task.getPicText(),
+                task.getPriority().getLabel(),
+                TextUtil.formatDate(task.getDeadline()),
+                task.getStatusLabel(),
+                task.isQualityChecked() ? "Ya" : "Tidak"
         };
         taskTableModel.addRow(row);
     }
@@ -330,7 +344,8 @@ public class TaskPanel extends RefreshablePanel {
         return null;
     }
 
-    // Method memperbarui status aktif/nonaktif tombol berdasarkan hak akses dan baris terpilih.
+    // Method memperbarui status aktif/nonaktif tombol berdasarkan hak akses dan
+    // baris terpilih.
     @Override
     protected void updateButtonStates() {
         Event event = frame.getEvent();
@@ -351,7 +366,8 @@ public class TaskPanel extends RefreshablePanel {
         }
     }
 
-    // Method mengecek apakah pengguna aktif boleh menambahkan tugas pada minimal satu divisi.
+    // Method mengecek apakah pengguna aktif boleh menambahkan tugas pada minimal
+    // satu divisi.
     private boolean canAddAnyTask(Event event, Member user) {
         if (event == null || event.getDivisionCount() == 0) {
             return false;

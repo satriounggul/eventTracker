@@ -65,6 +65,7 @@ public class TaskDialog extends JDialog {
 
     // Method menyusun panel form dan tombol aksi dialog.
     private void initComponents(String defaultDivision) {
+        getContentPane().setBackground(Theme.BG_CARD);
         setLayout(new BorderLayout(10, 10));
         add(createFormPanel(defaultDivision), BorderLayout.CENTER);
         add(createButtonPanel(), BorderLayout.SOUTH);
@@ -77,20 +78,30 @@ public class TaskDialog extends JDialog {
     // Method membangun seluruh baris input form tugas.
     private JPanel createFormPanel(String defaultDivision) {
         JPanel formPanel = new JPanel();
+        formPanel.setBackground(Theme.BG_CARD);
         formPanel.setLayout(new BoxLayout(formPanel, BoxLayout.Y_AXIS));
         formPanel.setBorder(BorderFactory.createEmptyBorder(10, 12, 6, 12));
 
         titleTextField = new JTextField(25);
+        Theme.styleTextField(titleTextField);
         divisionComboBox = createDivisionComboBox(defaultDivision);
         descriptionTextArea = new JTextArea(3, 25);
+        Theme.styleTextArea(descriptionTextArea);
         picTextField = new JTextField(25);
+        Theme.styleTextField(picTextField);
         allPicsCheckBox = createAllPicsCheckBox();
         priorityComboBox = createPriorityComboBox();
         deadlineTextField = new JTextField(TextUtil.formatDate(LocalDate.now().plusDays(7)), 15);
+        Theme.styleTextField(deadlineTextField);
         statusComboBox = createStatusComboBox();
         notesTextArea = new JTextArea(2, 25);
+        Theme.styleTextArea(notesTextArea);
         resultLinkTextField = new JTextField(25);
+        Theme.styleTextField(resultLinkTextField);
         qualityControlCheckBox = new JCheckBox("Quality Control (QC)");
+        qualityControlCheckBox.setOpaque(false);
+        qualityControlCheckBox.setFont(Theme.FONT_BODY);
+        qualityControlCheckBox.setForeground(Theme.TEXT_PRIMARY);
 
         formPanel.add(createFormRow("Judul Tugas:", titleTextField));
         formPanel.add(Box.createVerticalStrut(6));
@@ -134,6 +145,9 @@ public class TaskDialog extends JDialog {
     // Method membangun checkbox opsi semua anggota divisi sebagai PIC.
     private JCheckBox createAllPicsCheckBox() {
         JCheckBox checkBox = new JCheckBox("Semua anggota divisi");
+        checkBox.setOpaque(false);
+        checkBox.setFont(Theme.FONT_BODY);
+        checkBox.setForeground(Theme.TEXT_PRIMARY);
         checkBox.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -170,13 +184,18 @@ public class TaskDialog extends JDialog {
     private JScrollPane createScrollableTextArea(JTextArea textArea) {
         textArea.setLineWrap(true);
         textArea.setWrapStyleWord(true);
-        return new JScrollPane(textArea);
+        JScrollPane scrollPane = new JScrollPane(textArea);
+        Theme.styleScrollPane(scrollPane);
+        return scrollPane;
     }
 
     // Method membuat satu baris form label dan komponen input.
     private JPanel createFormRow(String labelText, JComponent field) {
         JPanel rowPanel = new JPanel(new BorderLayout(8, 0));
+        rowPanel.setOpaque(false);
         JLabel label = new JLabel(labelText);
+        label.setFont(Theme.FONT_BODY);
+        label.setForeground(Theme.TEXT_SECONDARY);
         label.setPreferredSize(new Dimension(FORM_LABEL_WIDTH, 24));
         rowPanel.add(label, BorderLayout.WEST);
         rowPanel.add(field, BorderLayout.CENTER);
@@ -186,8 +205,9 @@ public class TaskDialog extends JDialog {
     // Method membangun panel tombol Simpan dan Batal.
     private JPanel createButtonPanel() {
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        JButton saveButton = new JButton("Simpan");
-        JButton cancelButton = new JButton("Batal");
+        buttonPanel.setBackground(Theme.BG_CARD);
+        JButton saveButton = Theme.createPrimaryButton("Simpan");
+        JButton cancelButton = Theme.createSecondaryButton("Batal");
 
         saveButton.addActionListener(new ActionListener() {
             @Override

@@ -13,6 +13,7 @@ public class Main {
         } catch (Exception e) {
             // Gunakan default Look and Feel jika sistem tidak tersedia
         }
+        eventtracker.gui.Theme.applyGlobalTheme();
 
         SwingUtilities.invokeLater(new Runnable() {
             @Override

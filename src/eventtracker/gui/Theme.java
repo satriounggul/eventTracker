@@ -33,6 +33,7 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
+import javax.swing.UIManager;
 import javax.swing.border.AbstractBorder;
 import javax.swing.plaf.basic.BasicComboBoxUI;
 import javax.swing.plaf.basic.BasicComboPopup;
@@ -46,30 +47,34 @@ import javax.swing.table.JTableHeader;
 public final class Theme {
     private static final String FONT_FAMILY = "Segoe UI";
 
-    public static final Color BG_APP = new Color(241, 245, 249);
+    public static final Color BG_APP = new Color(0xED, 0xF8, 0xF7);
     public static final Color BG_CARD = Color.WHITE;
-    public static final Color BG_SUBTLE = new Color(248, 250, 252);
-    public static final Color BG_SIDEBAR = new Color(15, 23, 42);
-    public static final Color BG_SIDEBAR_HOVER = new Color(30, 41, 59);
-    public static final Color BG_SIDEBAR_ACTIVE = new Color(37, 99, 235);
+    public static final Color BG_SUBTLE = new Color(0xF5, 0xFB, 0xFA);
+    public static final Color BG_SIDEBAR = new Color(0x18, 0x3B, 0x40);
+    public static final Color BG_SIDEBAR_HOVER = new Color(0x1F, 0x4B, 0x51);
+    public static final Color BG_SIDEBAR_ACTIVE = new Color(0x16, 0x8F, 0x91);
+    public static final Color TEXT_SIDEBAR = BG_APP;
 
-    public static final Color TEXT_PRIMARY = new Color(15, 23, 42);
-    public static final Color TEXT_SECONDARY = new Color(100, 116, 139);
-    public static final Color TEXT_MUTED = new Color(148, 163, 184);
+    public static final Color TEXT_PRIMARY = new Color(0x18, 0x3B, 0x40);
+    public static final Color TEXT_SECONDARY = new Color(0x6B, 0x7C, 0x7D);
+    public static final Color TEXT_MUTED = new Color(0x94, 0xAE, 0xB0);
 
-    public static final Color BORDER = new Color(226, 232, 240);
-    public static final Color PRIMARY = new Color(37, 99, 235);
-    public static final Color PRIMARY_HOVER = new Color(29, 78, 216);
-    public static final Color SELECTION_BG = new Color(239, 246, 255);
+    public static final Color BORDER = new Color(0xD5, 0xE9, 0xE8);
+    public static final Color PRIMARY = new Color(0x16, 0x8F, 0x91);
+    public static final Color PRIMARY_HOVER = new Color(0x12, 0x78, 0x7A);
+    public static final Color ACCENT = new Color(0xFF, 0x9B, 0x54);
+    public static final Color ACCENT_HOVER = new Color(0xEB, 0x87, 0x3F);
+    public static final Color SELECTION_BG = new Color(0xCF, 0xEB, 0xEA);
+    public static final Color NOT_STARTED = new Color(0xD9, 0xE2, 0xE2);
 
-    public static final Color SUCCESS = new Color(22, 163, 74);
-    public static final Color SUCCESS_BG = new Color(220, 252, 231);
-    public static final Color WARNING = new Color(217, 119, 6);
-    public static final Color WARNING_BG = new Color(254, 243, 199);
+    public static final Color SUCCESS = PRIMARY;
+    public static final Color SUCCESS_BG = SELECTION_BG;
+    public static final Color WARNING = ACCENT;
+    public static final Color WARNING_BG = new Color(0xFF, 0xF0, 0xE5);
     public static final Color DANGER = new Color(220, 38, 38);
     public static final Color DANGER_BG = new Color(254, 226, 226);
-    public static final Color INFO = new Color(2, 132, 199);
-    public static final Color INFO_BG = new Color(224, 242, 254);
+    public static final Color INFO = PRIMARY;
+    public static final Color INFO_BG = SELECTION_BG;
 
     public static final Font FONT_TITLE = new Font(FONT_FAMILY, Font.BOLD, 18);
     public static final Font FONT_CARD_TITLE = new Font(FONT_FAMILY, Font.BOLD, 14);
@@ -82,12 +87,35 @@ public final class Theme {
     private Theme() {
     }
 
+    public static void applyGlobalTheme() {
+        UIManager.put("Panel.background", BG_APP);
+        UIManager.put("OptionPane.background", BG_CARD);
+        UIManager.put("OptionPane.messageForeground", TEXT_PRIMARY);
+        UIManager.put("Dialog.background", BG_CARD);
+        UIManager.put("Table.background", BG_CARD);
+        UIManager.put("Table.foreground", TEXT_PRIMARY);
+        UIManager.put("Table.selectionBackground", SELECTION_BG);
+        UIManager.put("Table.selectionForeground", TEXT_PRIMARY);
+        UIManager.put("Table.gridColor", BORDER);
+        UIManager.put("TableHeader.background", PRIMARY);
+        UIManager.put("TableHeader.foreground", Color.WHITE);
+        UIManager.put("List.selectionBackground", SELECTION_BG);
+        UIManager.put("List.selectionForeground", TEXT_PRIMARY);
+        UIManager.put("ProgressBar.foreground", PRIMARY);
+        UIManager.put("ProgressBar.background", NOT_STARTED);
+        UIManager.put("Label.foreground", TEXT_PRIMARY);
+        UIManager.put("TextField.background", BG_CARD);
+        UIManager.put("TextField.foreground", TEXT_PRIMARY);
+        UIManager.put("TextArea.background", BG_CARD);
+        UIManager.put("TextArea.foreground", TEXT_PRIMARY);
+    }
+
     public static JButton createPrimaryButton(String text) {
-        return createStyledButton(text, PRIMARY, PRIMARY_HOVER, Color.WHITE, null);
+        return createStyledButton(text, ACCENT, ACCENT_HOVER, TEXT_PRIMARY, null);
     }
 
     public static JButton createSuccessButton(String text) {
-        return createStyledButton(text, SUCCESS, new Color(21, 128, 61), Color.WHITE, null);
+        return createStyledButton(text, PRIMARY, PRIMARY_HOVER, Color.WHITE, null);
     }
 
     public static JButton createDangerButton(String text) {
@@ -95,7 +123,7 @@ public final class Theme {
     }
 
     public static JButton createSecondaryButton(String text) {
-        return createStyledButton(text, Color.WHITE, BG_SUBTLE, TEXT_PRIMARY, BORDER);
+        return createStyledButton(text, BG_CARD, SELECTION_BG, PRIMARY, PRIMARY);
     }
 
     private static JButton createStyledButton(
@@ -158,8 +186,8 @@ public final class Theme {
         JTableHeader header = table.getTableHeader();
         if (header != null) {
             header.setFont(FONT_BODY_BOLD);
-            header.setBackground(BG_SUBTLE);
-            header.setForeground(TEXT_SECONDARY);
+            header.setBackground(PRIMARY);
+            header.setForeground(Color.WHITE);
             header.setReorderingAllowed(false);
             header.setPreferredSize(new Dimension(header.getPreferredSize().width, 36));
             header.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER));
@@ -169,8 +197,8 @@ public final class Theme {
                         JTable tbl, Object val, boolean isSel, boolean hasFocus, int row, int col) {
                     JLabel lbl = (JLabel) super.getTableCellRendererComponent(tbl, val, isSel, hasFocus, row, col);
                     lbl.setFont(FONT_BODY_BOLD);
-                    lbl.setBackground(BG_SUBTLE);
-                    lbl.setForeground(TEXT_SECONDARY);
+                    lbl.setBackground(PRIMARY);
+                    lbl.setForeground(Color.WHITE);
                     lbl.setBorder(BorderFactory.createCompoundBorder(
                             BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER),
                             BorderFactory.createEmptyBorder(0, 10, 0, 10)));
@@ -412,6 +440,12 @@ public final class Theme {
         item.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         item.setUI(new BasicMenuItemUI() {
             @Override
+            protected void installDefaults() {
+                super.installDefaults();
+                selectionForeground = TEXT_PRIMARY;
+                selectionBackground = SELECTION_BG;
+            }
+            @Override
             protected void paintBackground(Graphics g, JMenuItem menuItem, Color bgColor) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -466,7 +500,7 @@ public final class Theme {
     public static void styleProgressBar(JProgressBar bar, final Color fillColor) {
         bar.setFont(FONT_SMALL);
         bar.setForeground(fillColor);
-        bar.setBackground(new Color(226, 232, 240));
+        bar.setBackground(NOT_STARTED);
         bar.setBorderPainted(false);
         bar.setOpaque(false);
         bar.setUI(new BasicProgressBarUI() {
@@ -520,10 +554,10 @@ public final class Theme {
                     lbl.setBackground(DANGER_BG);
                     lbl.setForeground(DANGER);
                 } else if ("Proses".equalsIgnoreCase(text) || "Sedang".equalsIgnoreCase(text)) {
-                    lbl.setBackground(INFO_BG);
-                    lbl.setForeground(INFO);
+                    lbl.setBackground(WARNING_BG);
+                    lbl.setForeground(TEXT_PRIMARY);
                 } else {
-                    lbl.setBackground(BG_SUBTLE);
+                    lbl.setBackground(NOT_STARTED);
                     lbl.setForeground(TEXT_SECONDARY);
                 }
                 return lbl;

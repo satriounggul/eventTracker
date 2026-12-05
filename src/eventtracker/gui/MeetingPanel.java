@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import java.awt.GridLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JOptionPane;
@@ -34,10 +35,10 @@ public class MeetingPanel extends RefreshablePanel {
     private static final String DEFAULT_DIVISION_ITEM = "Semua";
     private static final int FORM_LABEL_WIDTH = 150;
     private static final String[] MEETING_COLUMNS = new String[] {
-        "No", "Tanggal", "Divisi", "Cuplikan Isi"
+            "No", "Tanggal", "Divisi", "Cuplikan Isi"
     };
     private static final int[] MEETING_COLUMN_WIDTHS = new int[] {
-        40, 100, 120, 450
+            40, 100, 120, 450
     };
 
     private JTable meetingTable;
@@ -133,7 +134,12 @@ public class MeetingPanel extends RefreshablePanel {
         formPanel.add(Box.createVerticalStrut(8));
         formPanel.add(createMeetingButtonPanel());
 
-        formCard.add(formPanel, BorderLayout.CENTER);
+        JScrollPane formScrollPane = new JScrollPane(formPanel);
+        formScrollPane.setHorizontalScrollBarPolicy(
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        Theme.styleBorderlessScrollPane(formScrollPane);
+
+        formCard.add(formScrollPane, BorderLayout.CENTER);
         return formCard;
     }
 
@@ -193,10 +199,10 @@ public class MeetingPanel extends RefreshablePanel {
         for (int i = 0; i < event.getMeetingCount(); i++) {
             Meeting meeting = event.getMeeting(i);
             Object[] row = new Object[] {
-                (i + 1),
-                TextUtil.formatDate(meeting.getDate()),
-                meeting.getDivisionName(),
-                formatContentSnippet(meeting.getContent())
+                    (i + 1),
+                    TextUtil.formatDate(meeting.getDate()),
+                    meeting.getDivisionName(),
+                    formatContentSnippet(meeting.getContent())
             };
             meetingTableModel.addRow(row);
         }
@@ -276,7 +282,8 @@ public class MeetingPanel extends RefreshablePanel {
 
         Member user = frame.getCurrentUser();
         if (user != null && !user.canManageEvent() && !divisionName.equalsIgnoreCase(user.getDivisionName())) {
-            frame.showError("Anda hanya dapat menambahkan notulensi untuk divisi Anda (" + user.getDivisionName() + ").");
+            frame.showError(
+                    "Anda hanya dapat menambahkan notulensi untuk divisi Anda (" + user.getDivisionName() + ").");
             return;
         }
 
@@ -327,7 +334,8 @@ public class MeetingPanel extends RefreshablePanel {
         }
 
         int choice = JOptionPane.showConfirmDialog(frame,
-                "Apakah Anda yakin ingin menghapus notulensi rapat tanggal " + TextUtil.formatDate(meeting.getDate()) + "?",
+                "Apakah Anda yakin ingin menghapus notulensi rapat tanggal " + TextUtil.formatDate(meeting.getDate())
+                        + "?",
                 "Konfirmasi Hapus Notulensi",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.QUESTION_MESSAGE);

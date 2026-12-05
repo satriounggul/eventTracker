@@ -245,7 +245,7 @@ public class DashboardPanel extends RefreshablePanel {
         divisionProgressBar.setStringPainted(true);
         divisionProgressBar.setString(divProgress + "%");
         divisionProgressBar.setPreferredSize(new Dimension(300, 18));
-        Color barColor = divProgress >= 100 ? Theme.SUCCESS : (division.countLate() > 0 ? Theme.WARNING : Theme.PRIMARY);
+        Color barColor = divProgress >= 100 ? Theme.PRIMARY : (divProgress > 0 ? Theme.ACCENT : Theme.NOT_STARTED);
         Theme.styleProgressBar(divisionProgressBar, barColor);
 
         JLabel divisionCountLabel = new JLabel(

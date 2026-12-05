@@ -270,7 +270,7 @@ public class MainFrame extends JFrame {
 
         JLabel brandTitle = new JLabel("Event Tracker");
         brandTitle.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        brandTitle.setForeground(Color.WHITE);
+        brandTitle.setForeground(Theme.TEXT_SIDEBAR);
         brandTitle.setAlignmentX(LEFT_ALIGNMENT);
         brandTitle.setBorder(BorderFactory.createEmptyBorder(0, 8, 2, 8));
 
@@ -364,7 +364,7 @@ public class MainFrame extends JFrame {
                 btn.setForeground(Color.WHITE);
             } else {
                 btn.setBackground(Theme.BG_SIDEBAR);
-                btn.setForeground(Theme.TEXT_MUTED);
+                btn.setForeground(Theme.TEXT_SIDEBAR);
             }
         }
     }
