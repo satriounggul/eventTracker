@@ -25,6 +25,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JMenuItem;
+import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
@@ -33,6 +34,7 @@ import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.ListCellRenderer;
 import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 import javax.swing.border.AbstractBorder;
@@ -350,6 +352,18 @@ public final class Theme {
                 g2.setColor(comboBox.isEnabled() ? BG_CARD : BG_SUBTLE);
                 g2.fillRoundRect(1, 1, comboBox.getWidth() - 2, comboBox.getHeight() - 2, 8, 8);
                 g2.dispose();
+            }
+
+            @Override
+            public void paintCurrentValue(Graphics g, java.awt.Rectangle bounds, boolean hasFocus) {
+                ListCellRenderer<Object> renderer = (ListCellRenderer<Object>) comboBox.getRenderer();
+                Component c = renderer.getListCellRendererComponent(
+                        listBox, comboBox.getSelectedItem(), -1, false, false);
+                c.setFont(comboBox.getFont());
+                c.setForeground(comboBox.isEnabled() ? TEXT_PRIMARY : TEXT_MUTED);
+                c.setBackground(comboBox.isEnabled() ? BG_CARD : BG_SUBTLE);
+                currentValuePane.paintComponent(
+                        g, c, comboBox, bounds.x, bounds.y, bounds.width, bounds.height, c instanceof JPanel);
             }
         });
 
