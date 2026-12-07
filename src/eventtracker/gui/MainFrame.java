@@ -18,6 +18,7 @@ import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.Image;
 import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -25,16 +26,21 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.GraphicsDevice;
+import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.io.IOException;
+import java.net.URL;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -47,10 +53,11 @@ import javax.swing.JToolBar;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
+import java.awt.image.BufferedImage;
 
 // Jendela utama aplikasi Event Progress Tracker.
 public class MainFrame extends JFrame {
-    private static final String APP_TITLE = "Event Progress Tracker";
+    private static final String APP_TITLE = "Progresync";
 
     private Event currentEvent;
     private File currentFile;
@@ -60,6 +67,7 @@ public class MainFrame extends JFrame {
     private JComboBox<String> userComboBox;
     private boolean updatingUserComboBox;
     private JLabel eventInfoLabel;
+    private JLabel eventDateLabel;
     private JLabel statusBarLabel;
 
     private DashboardPanel dashboardPanel;
@@ -75,7 +83,8 @@ public class MainFrame extends JFrame {
     private Thread monitorThread;
     private boolean monitorRunning;
 
-    // Constructor inisialisasi jendela utama, event default, dan thread pemantau status.
+    // Constructor inisialisasi jendela utama, event default, dan thread pemantau
+    // status.
     public MainFrame() {
         super(APP_TITLE);
         dirty = false;
@@ -183,7 +192,8 @@ public class MainFrame extends JFrame {
         return fileMenu;
     }
 
-    // Method membangun toolbar atas berisi tombol File modern, info event aktif, dan pilihan pengguna.
+    // Method membangun toolbar atas berisi tombol File modern, info event aktif,
+    // dan pilihan pengguna.
     private void buildToolBar() {
         JPanel headerBar = new JPanel(new BorderLayout());
         headerBar.setBackground(Theme.BG_CARD);
@@ -202,17 +212,26 @@ public class MainFrame extends JFrame {
 
         JPanel divider = new JPanel();
         divider.setBackground(Theme.BORDER);
-        divider.setPreferredSize(new Dimension(1, 22));
+        divider.setPreferredSize(new Dimension(1, 28));
 
-        eventInfoLabel = new JLabel("Event: -");
-        eventInfoLabel.setFont(Theme.FONT_TITLE);
+        eventInfoLabel = new JLabel("-");
+        eventInfoLabel.setFont(new Font("Segoe UI", Font.BOLD, 16));
         eventInfoLabel.setForeground(Theme.TEXT_PRIMARY);
+
+        eventDateLabel = new JLabel("");
+        eventDateLabel.setFont(Theme.FONT_SMALL);
+        eventDateLabel.setForeground(Theme.TEXT_SECONDARY);
+
+        JPanel eventTextPanel = new JPanel(new GridLayout(2, 1, 0, 1));
+        eventTextPanel.setOpaque(false);
+        eventTextPanel.add(eventInfoLabel);
+        eventTextPanel.add(eventDateLabel);
 
         JPanel leftHeaderPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
         leftHeaderPanel.setOpaque(false);
         leftHeaderPanel.add(fileButton);
         leftHeaderPanel.add(divider);
-        leftHeaderPanel.add(eventInfoLabel);
+        leftHeaderPanel.add(eventTextPanel);
 
         JPanel userPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         userPanel.setOpaque(false);
@@ -240,6 +259,95 @@ public class MainFrame extends JFrame {
         add(headerBar, BorderLayout.NORTH);
     }
 
+    // import java.awt.image.BufferedImage;
+
+private static BufferedImage cropToContent(Image src) {
+    int w = src.getWidth(null), h = src.getHeight(null);
+    BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+    Graphics2D g = img.createGraphics();
+    g.drawImage(src, 0, 0, null);
+    g.dispose();
+
+    int bg = img.getRGB(0, 0);
+    boolean transparentBg = (bg >>> 24) == 0;
+    int minX = w, minY = h, maxX = -1, maxY = -1;
+
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            int p = img.getRGB(x, y);
+            boolean isBg = transparentBg ? (p >>> 24) == 0 : p == bg;
+            if (!isBg) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+    }
+    if (maxX < 0) return img; // gambar kosong, kembalikan apa adanya
+    return img.getSubimage(minX, minY, maxX - minX + 1, maxY - minY + 1);
+}
+
+    // Mengecilkan gambar secara bertahap (setengah-setengah) agar tetap tajam.
+    private static BufferedImage scaleSmooth(BufferedImage src, int targetW) {
+        int w = src.getWidth();
+        int h = src.getHeight();
+        if (targetW <= 0 || w <= 0 || h <= 0) {
+            return src;
+        }
+        int targetH = Math.max(1, (int) Math.round((double) h * targetW / w));
+        BufferedImage cur = src;
+        while (cur.getWidth() / 2 > targetW) {
+            int nextW = Math.max(targetW, cur.getWidth() / 2);
+            int nextH = Math.max(1, (int) Math.round((double) cur.getHeight() * nextW / cur.getWidth()));
+            cur = drawScaled(cur, nextW, nextH);
+        }
+        if (cur.getWidth() != targetW || cur.getHeight() != targetH) {
+            cur = drawScaled(cur, targetW, targetH);
+        }
+        return cur;
+    }
+
+    // Menggambar ulang BufferedImage ke ukuran tertentu dengan interpolasi bilinear berkualitas tinggi.
+    private static BufferedImage drawScaled(BufferedImage src, int w, int h) {
+        BufferedImage dst = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g2 = dst.createGraphics();
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.drawImage(src, 0, 0, w, h, null);
+        g2.dispose();
+        return dst;
+    }
+
+    // Komponen kustom untuk menampilkan bitmap fisik logo ke dalam ukuran logis HiDPI.
+    private static class LogoView extends JComponent {
+        private final BufferedImage img;
+        private final int logicalW;
+        private final int logicalH;
+
+        LogoView(BufferedImage img, int logicalW) {
+            this.img = img;
+            this.logicalW = logicalW;
+            this.logicalH = Math.max(1, (int) Math.round((double) img.getHeight() * logicalW / img.getWidth()));
+            setOpaque(false);
+            Dimension size = new Dimension(this.logicalW, this.logicalH);
+            setPreferredSize(size);
+            setMinimumSize(size);
+            setMaximumSize(size);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g2.drawImage(img, 0, 0, logicalW, logicalH, null);
+            g2.dispose();
+        }
+    }
+
     // Method membangun sidebar navigasi modern dan area konten berbasis CardLayout.
     private void buildTabbedPane() {
         dashboardPanel = new DashboardPanel(this);
@@ -259,7 +367,7 @@ public class MainFrame extends JFrame {
 
         String[] navTitles = new String[] { "Dashboard", "Daftar Tugas", "Divisi & Anggota", "Notulensi Rapat" };
         RefreshablePanel[] panels = new RefreshablePanel[] {
-            dashboardPanel, taskPanel, divisionPanel, meetingPanel
+                dashboardPanel, taskPanel, divisionPanel, meetingPanel
         };
 
         JPanel sidebar = new JPanel();
@@ -268,20 +376,38 @@ public class MainFrame extends JFrame {
         sidebar.setPreferredSize(new Dimension(215, 0));
         sidebar.setBorder(BorderFactory.createEmptyBorder(18, 12, 18, 12));
 
-        JLabel brandTitle = new JLabel("Event Tracker");
-        brandTitle.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        brandTitle.setForeground(Theme.TEXT_SIDEBAR);
-        brandTitle.setAlignmentX(LEFT_ALIGNMENT);
-        brandTitle.setBorder(BorderFactory.createEmptyBorder(0, 8, 2, 8));
+        JPanel brandPanel = new JPanel();
+        brandPanel.setLayout(new BoxLayout(brandPanel, BoxLayout.Y_AXIS));
+        brandPanel.setOpaque(false);
+        brandPanel.setAlignmentX(LEFT_ALIGNMENT);
+        brandPanel.setBorder(BorderFactory.createEmptyBorder(0, 8, 18, 8));
 
-        JLabel brandSubtitle = new JLabel("Manajemen Panitia");
-        brandSubtitle.setFont(Theme.FONT_SMALL);
-        brandSubtitle.setForeground(Theme.TEXT_MUTED);
-        brandSubtitle.setAlignmentX(LEFT_ALIGNMENT);
-        brandSubtitle.setBorder(BorderFactory.createEmptyBorder(0, 8, 18, 8));
+        JPanel logoRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        logoRow.setOpaque(false);
+        logoRow.setAlignmentX(LEFT_ALIGNMENT);
+        logoRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 60)); // cegah BoxLayout meregangkan panel
 
-        sidebar.add(brandTitle);
-        sidebar.add(brandSubtitle);
+        URL logoUrl = MainFrame.class.getResource("/eventtracker/img/logo1.png");
+        if (logoUrl != null) {
+            ImageIcon rawIcon = new ImageIcon(logoUrl);
+            BufferedImage cropped = cropToContent(rawIcon.getImage());
+
+            GraphicsDevice gd = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
+            double sx = gd.getDefaultConfiguration().getDefaultTransform().getScaleX(); // 1.0 di 100%, 1.25 di 125%, dst.
+
+            int logicalW = 170;
+            int physicalW = (int) Math.round(logicalW * sx);
+            BufferedImage scaled = scaleSmooth(cropped, physicalW);
+            logoRow.add(new LogoView(scaled, logicalW));
+        } else {
+            JLabel fallbackLabel = new JLabel("Progresync");
+            fallbackLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
+            fallbackLabel.setForeground(Theme.TEXT_SIDEBAR);
+            logoRow.add(fallbackLabel);
+        }
+        brandPanel.add(logoRow);
+
+        sidebar.add(brandPanel);
 
         sidebarButtons = new ArrayList<>();
         activeNavIndex = 0;
@@ -423,7 +549,8 @@ public class MainFrame extends JFrame {
         System.exit(0);
     }
 
-    // Runnable untuk memperbarui status event dan ukuran file secara berkala di background.
+    // Runnable untuk memperbarui status event dan ukuran file secara berkala di
+    // background.
     private class StatusMonitor implements Runnable {
         @Override
         public void run() {
@@ -446,7 +573,8 @@ public class MainFrame extends JFrame {
         }
     }
 
-    // Runnable untuk mengekspor laporan TXT atau CSV di background thread agar GUI tetap responsif.
+    // Runnable untuk mengekspor laporan TXT atau CSV di background thread agar GUI
+    // tetap responsif.
     private class ExportWorker implements Runnable {
         private Event eventToExport;
         private File targetFile;
@@ -466,7 +594,8 @@ public class MainFrame extends JFrame {
                 } else {
                     ReportExporter.exportTxt(eventToExport, targetFile);
                 }
-                final String successMessage = (exportAsCsv ? "Daftar tugas berhasil diexport ke: " : "Laporan berhasil diexport ke: ")
+                final String successMessage = (exportAsCsv ? "Daftar tugas berhasil diexport ke: "
+                        : "Laporan berhasil diexport ke: ")
                         + targetFile.getName() + " (" + targetFile.length() + " bytes)";
                 SwingUtilities.invokeLater(new Runnable() {
                     @Override
@@ -492,15 +621,15 @@ public class MainFrame extends JFrame {
         StringBuilder sb = new StringBuilder();
         if (currentEvent != null) {
             sb.append("Tugas: ").append(currentEvent.getTotalDone())
-              .append("/").append(currentEvent.getTotalTasks())
-              .append(" selesai | Terlambat: ").append(currentEvent.getTotalLate());
+                    .append("/").append(currentEvent.getTotalTasks())
+                    .append(" selesai | Terlambat: ").append(currentEvent.getTotalLate());
         } else {
             sb.append("Belum ada event aktif");
         }
 
         if (currentFile != null && currentFile.exists()) {
             sb.append(" | File: ").append(currentFile.getName())
-              .append(" (").append(currentFile.length()).append(" bytes)");
+                    .append(" (").append(currentFile.length()).append(" bytes)");
         } else {
             sb.append(" | File belum disimpan");
         }
@@ -561,25 +690,19 @@ public class MainFrame extends JFrame {
         updateStatusBar();
     }
 
-    // Method memperbarui judul jendela dengan nama event dan tanda perubahan.
+    // Method memperbarui judul jendela aplikasi.
     private void updateWindowTitle() {
-        StringBuilder title = new StringBuilder(APP_TITLE);
-        if (currentEvent != null) {
-            title.append(" - ").append(currentEvent.getName());
-        }
-        if (dirty) {
-            title.append(" *");
-        }
-        setTitle(title.toString());
+        setTitle(APP_TITLE);
     }
 
-    // Method memperbarui label informasi event di toolbar.
+    // Method memperbarui label informasi event dan tanggal di toolbar.
     private void updateEventInfoLabel() {
         if (currentEvent != null) {
-            eventInfoLabel.setText("Event: " + currentEvent.getName()
-                    + " (" + TextUtil.formatDate(currentEvent.getDate()) + ")");
+            eventInfoLabel.setText(currentEvent.getName());
+            eventDateLabel.setText(TextUtil.formatIndonesianDate(currentEvent.getDate()));
         } else {
-            eventInfoLabel.setText("Event: -");
+            eventInfoLabel.setText("-");
+            eventDateLabel.setText("");
         }
     }
 
@@ -644,7 +767,8 @@ public class MainFrame extends JFrame {
         JOptionPane.showMessageDialog(this, message, "Informasi", JOptionPane.INFORMATION_MESSAGE);
     }
 
-    // Method menanyakan konfirmasi simpan bila terdapat perubahan yang belum disimpan.
+    // Method menanyakan konfirmasi simpan bila terdapat perubahan yang belum
+    // disimpan.
     public boolean promptSaveIfDirty() {
         if (!dirty) {
             return true;
@@ -665,7 +789,8 @@ public class MainFrame extends JFrame {
     }
 
     // Helper menyiapkan JFileChooser dengan filter ekstensi dan nama file bawaan.
-    private JFileChooser createFileChooser(String title, String filterDescription, String extension, String defaultFileName) {
+    private JFileChooser createFileChooser(String title, String filterDescription, String extension,
+            String defaultFileName) {
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle(title);
         chooser.setFileFilter(new FileNameExtensionFilter(filterDescription, extension));
@@ -757,7 +882,8 @@ public class MainFrame extends JFrame {
                 dirty = false;
                 currentUser = null;
                 refreshAll();
-                showInfo("Event berhasil dibuka dari: " + selectedFile.getName() + " (" + selectedFile.length() + " bytes)");
+                showInfo("Event berhasil dibuka dari: " + selectedFile.getName() + " (" + selectedFile.length()
+                        + " bytes)");
             } catch (InvalidDataException ex) {
                 showError(ex.getMessage());
             } catch (IOException ex) {
@@ -804,7 +930,8 @@ public class MainFrame extends JFrame {
                 currentFile = selectedFile;
                 dirty = false;
                 refreshAll();
-                showInfo("Data berhasil disimpan ke: " + selectedFile.getName() + " (" + selectedFile.length() + " bytes)");
+                showInfo("Data berhasil disimpan ke: " + selectedFile.getName() + " (" + selectedFile.length()
+                        + " bytes)");
                 return true;
             } catch (IOException ex) {
                 showError("Gagal menyimpan file: " + ex.getMessage());
@@ -829,7 +956,8 @@ public class MainFrame extends JFrame {
         }
     }
 
-    // Method mengekspor laporan progres event ke file TXT melalui background thread.
+    // Method mengekspor laporan progres event ke file TXT melalui background
+    // thread.
     private void onExportTxt() {
         if (currentEvent == null) {
             showError("Tidak ada event yang aktif.");

@@ -18,12 +18,14 @@ import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JMenuItem;
+import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
@@ -32,13 +34,17 @@ import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.ListCellRenderer;
 import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 import javax.swing.border.AbstractBorder;
+import javax.swing.border.Border;
 import javax.swing.plaf.basic.BasicComboBoxUI;
 import javax.swing.plaf.basic.BasicComboPopup;
 import javax.swing.plaf.basic.BasicMenuItemUI;
 import javax.swing.plaf.basic.BasicProgressBarUI;
+import javax.swing.plaf.basic.BasicSplitPaneDivider;
+import javax.swing.plaf.basic.BasicSplitPaneUI;
 import javax.swing.plaf.basic.ComboPopup;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
@@ -108,6 +114,9 @@ public final class Theme {
         UIManager.put("TextField.foreground", TEXT_PRIMARY);
         UIManager.put("TextArea.background", BG_CARD);
         UIManager.put("TextArea.foreground", TEXT_PRIMARY);
+        UIManager.put("SplitPane.background", BG_APP);
+        UIManager.put("SplitPane.border", BorderFactory.createEmptyBorder());
+        UIManager.put("SplitPaneDivider.border", BorderFactory.createEmptyBorder());
     }
 
     public static JButton createPrimaryButton(String text) {
@@ -240,9 +249,27 @@ public final class Theme {
     }
 
     public static void styleSplitPane(JSplitPane splitPane) {
-        splitPane.setBorder(BorderFactory.createEmptyBorder());
-        splitPane.setDividerSize(8);
-        splitPane.setOpaque(false);
+        splitPane.setBorder(null);
+        splitPane.setDividerSize(6);
+        splitPane.setBackground(BG_APP);
+        splitPane.setOpaque(true);
+        splitPane.setUI(new BasicSplitPaneUI() {
+            @Override
+            public BasicSplitPaneDivider createDefaultDivider() {
+                return new BasicSplitPaneDivider(this) {
+                    @Override
+                    public void setBorder(Border b) {
+                        // Biarkan tanpa border agar tidak muncul garis hitam.
+                    }
+
+                    @Override
+                    public void paint(Graphics g) {
+                        g.setColor(BG_APP);
+                        g.fillRect(0, 0, getWidth(), getHeight());
+                    }
+                };
+            }
+        });
     }
 
     public static void styleTextField(JTextField field) {
@@ -326,6 +353,18 @@ public final class Theme {
                 g2.fillRoundRect(1, 1, comboBox.getWidth() - 2, comboBox.getHeight() - 2, 8, 8);
                 g2.dispose();
             }
+
+            @Override
+            public void paintCurrentValue(Graphics g, java.awt.Rectangle bounds, boolean hasFocus) {
+                ListCellRenderer<Object> renderer = (ListCellRenderer<Object>) comboBox.getRenderer();
+                Component c = renderer.getListCellRendererComponent(
+                        listBox, comboBox.getSelectedItem(), -1, false, false);
+                c.setFont(comboBox.getFont());
+                c.setForeground(comboBox.isEnabled() ? TEXT_PRIMARY : TEXT_MUTED);
+                c.setBackground(comboBox.isEnabled() ? BG_CARD : BG_SUBTLE);
+                currentValuePane.paintComponent(
+                        g, c, comboBox, bounds.x, bounds.y, bounds.width, bounds.height, c instanceof JPanel);
+            }
         });
 
         comboBox.setRenderer(new DefaultListCellRenderer() {
@@ -382,10 +421,17 @@ public final class Theme {
                 g2.fillRoundRect(0, 0, w, h, 8, 8);
                 g2.setColor(stroke);
                 g2.drawRoundRect(0, 0, w - 1, h - 1, 8, 8);
-
-                // Gambar ikon panah chevron di sisi kanan tombol.
-                int cx = w - 15;
-                int cy = h / 2;
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        Icon chevronIcon = new Icon() {
+            @Override
+            public void paintIcon(Component c, Graphics g, int x, int y) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int cx = x + getIconWidth() / 2;
+                int cy = y + getIconHeight() / 2;
                 g2.setColor(hovered[0] ? PRIMARY : TEXT_SECONDARY);
                 g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 Path2D chevron = new Path2D.Float();
@@ -394,9 +440,21 @@ public final class Theme {
                 chevron.lineTo(cx + 3.5, cy - 1.5);
                 g2.draw(chevron);
                 g2.dispose();
-                super.paintComponent(g);
+            }
+
+            @Override
+            public int getIconWidth() {
+                return 10;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return 10;
             }
         };
+        button.setIcon(chevronIcon);
+        button.setHorizontalTextPosition(SwingConstants.LEFT);
+        button.setIconTextGap(8);
         button.setFont(FONT_BODY_BOLD);
         button.setForeground(TEXT_PRIMARY);
         button.setOpaque(false);
@@ -404,7 +462,7 @@ public final class Theme {
         button.setFocusPainted(false);
         button.setBorderPainted(false);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        button.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 26));
+        button.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
         button.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseEntered(MouseEvent e) {
@@ -498,7 +556,7 @@ public final class Theme {
     }
 
     public static void styleProgressBar(JProgressBar bar, final Color fillColor) {
-        bar.setFont(FONT_SMALL);
+        bar.setFont(FONT_BUTTON);
         bar.setForeground(fillColor);
         bar.setBackground(NOT_STARTED);
         bar.setBorderPainted(false);
@@ -527,7 +585,7 @@ public final class Theme {
                     int textWidth = g2.getFontMetrics().stringWidth(text);
                     int textX = (w - textWidth) / 2;
                     int textY = (h + g2.getFontMetrics().getAscent() - g2.getFontMetrics().getDescent()) / 2;
-                    g2.setColor(fillWidth > w / 2 ? Color.WHITE : TEXT_PRIMARY);
+                    g2.setColor(TEXT_PRIMARY);
                     g2.drawString(text, textX, textY);
                 }
                 g2.dispose();

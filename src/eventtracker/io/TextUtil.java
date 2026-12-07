@@ -15,6 +15,12 @@ public class TextUtil {
     // Format tanggal yang dipakai di seluruh aplikasi (dd-MM-yyyy).
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
+    // Nama bulan Bahasa Indonesia untuk tampilan tanggal header.
+    private static final String[] INDONESIAN_MONTHS = {
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    };
+
     // Method menyiapkan teks agar aman disimpan satu baris di file ("|" menjadi "/", baris baru menjadi "\n").
     public static String escape(String text) {
         if (text == null) {
@@ -138,6 +144,14 @@ public class TextUtil {
             return "";
         }
         return date.format(DATE_FORMATTER);
+    }
+
+    // Method mengubah LocalDate menjadi format "4 Februari 2027" (teks kosong jika null).
+    public static String formatIndonesianDate(LocalDate date) {
+        if (date == null) {
+            return "";
+        }
+        return date.getDayOfMonth() + " " + INDONESIAN_MONTHS[date.getMonthValue() - 1] + " " + date.getYear();
     }
 
     // Method menambahkan spasi di kanan teks sampai mencapai panjang tertentu.

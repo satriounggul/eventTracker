@@ -151,6 +151,7 @@ public class TaskPanel extends RefreshablePanel {
         filterPanel.add(primaryFilterRow);
         filterPanel.add(Box.createVerticalStrut(4));
         filterPanel.add(searchFilterRow);
+        filterCard.add(filterPanel, BorderLayout.CENTER);
         return filterCard;
     }
 
