@@ -37,7 +37,6 @@ import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
@@ -54,6 +53,7 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
 
 // Jendela utama aplikasi Event Progress Tracker.
 public class MainFrame extends JFrame {
@@ -120,6 +120,19 @@ public class MainFrame extends JFrame {
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         getContentPane().setBackground(Theme.BG_APP);
+
+        // Muat ikon jendela dari classpath resource (format PNG)
+        URL iconUrl = MainFrame.class.getResource("/eventtracker/img/logo1.png");
+        if (iconUrl != null) {
+            try {
+                BufferedImage windowIcon = ImageIO.read(iconUrl);
+                if (windowIcon != null) {
+                    setIconImage(windowIcon);
+                }
+            } catch (IOException ignored) {
+                // Abaikan jika ikon jendela gagal dimuat agar aplikasi tetap berjalan
+            }
+        }
 
         addWindowListener(new WindowAdapter() {
             @Override
@@ -387,10 +400,17 @@ private static BufferedImage cropToContent(Image src) {
         logoRow.setAlignmentX(LEFT_ALIGNMENT);
         logoRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 60)); // cegah BoxLayout meregangkan panel
 
+        BufferedImage logoImage = null;
         URL logoUrl = MainFrame.class.getResource("/eventtracker/img/logo1.png");
         if (logoUrl != null) {
-            ImageIcon rawIcon = new ImageIcon(logoUrl);
-            BufferedImage cropped = cropToContent(rawIcon.getImage());
+            try {
+                logoImage = ImageIO.read(logoUrl);
+            } catch (IOException ignored) {
+                // Gunakan fallback teks jika gambar gagal dibaca
+            }
+        }
+        if (logoImage != null && logoImage.getWidth() > 0 && logoImage.getHeight() > 0) {
+            BufferedImage cropped = cropToContent(logoImage);
 
             GraphicsDevice gd = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
             double sx = gd.getDefaultConfiguration().getDefaultTransform().getScaleX(); // 1.0 di 100%, 1.25 di 125%, dst.
